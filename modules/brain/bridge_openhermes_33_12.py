@@ -92,7 +92,7 @@ def charger_ou_creer_env(chemin_complet):
             f.write("# CONFIGURATION NATACHA - CERVEAU\n")
             f.write("BROKER_IP=127.0.0.1\n")
             f.write("LLAMA_SERVER_URL=http://127.0.0.1:8000/v1/chat/completions\n")
-            f.write("KIWIX_URL=http://192.168.1.100:8080\n")
+            f.write("KIWIX_URL=http://192.168.1.80:8080\n")
             f.write("CHROMA_PATH=./memoire_chroma\n")
         print("✅ Fichier .env créé. Adaptez les IPs si nécessaire.")
     
@@ -585,14 +585,45 @@ for service, etat in status.items():
 if not KIWIX_OK:
     print("⚠️ Attention : Kiwix est détecté comme HORS LIGNE. Les recherches wiki ne fonctionneront pas.")
 
+def on_connect(client, userdata, flags, reason_code, properties):
+    if reason_code == 0:
+        client.subscribe([
+            (TOPIC_QUESTION, 0),
+            (TOPIC_APPRENDRE, 0),
+            (TOPIC_RAZ, 0),
+            (TOPIC_OEIL_DETECTION, 0)
+        ])
+        print("📡 [MQTT] Connecté et abonné aux topics.", flush=True)
+    else:
+        print(f"❌ [MQTT] Échec connexion : {reason_code}", flush=True)
+
+def on_disconnect(client, userdata, disconnect_flags, reason_code, properties):
+    print(f"⚠️ [MQTT] Déconnecté (code: {reason_code}). Reconnexion auto...", flush=True)
+
 client = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
+client.on_connect = on_connect
+client.on_disconnect = on_disconnect
 client.on_message = on_message
 
-try:
-    client.connect(BROKER, 1883)
-    client.subscribe([(TOPIC_QUESTION, 0), (TOPIC_APPRENDRE, 0), (TOPIC_RAZ, 0), (TOPIC_OEIL_DETECTION, 0)])
-except Exception as e:
-    print(f"❌ Connexion Broker Impossible ({BROKER}) : {e}")
+client = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
+client.on_connect = on_connect
+client.on_disconnect = on_disconnect
+client.on_message = on_message
+
+connecte = False
+for tentative in range(1, 4):
+    try:
+        client.connect(BROKER, 1883)
+        connecte = True
+        break
+    except Exception as e:
+        print(f"❌ Tentative {tentative}/3 - Connexion Broker Impossible ({BROKER}) : {e}", flush=True)
+        if tentative < 3:
+            print("⏳ Nouvelle tentative dans 30 secondes...", flush=True)
+            time.sleep(30)
+
+if not connecte:
+    print("❌ Abandon après 3 tentatives.", flush=True)
     exit(1)
 
 threading.Thread(target=worker_natacha, daemon=True).start()
