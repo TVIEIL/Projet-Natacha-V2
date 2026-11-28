@@ -81,8 +81,8 @@ def envoyer_audio_dashboard(client_mqtt, file_path):
         print(f"⚠️ Erreur lors de l'envoi Base64 MQTT : {e}")
 
 
-def remove_pop(file_path, fade_in_ms=60, fade_out_ms=20):
-    """Applique un micro fondu en entrée (fade-in) et en sortie (fade-out)."""
+def remove_pop(file_path, fade_in_ms=60, fade_out_ms=20, pad_start_ms=350, pad_end_ms=150):
+    """Applique un micro fondu + ajoute un silence au début et à la fin."""
     try:
         sample_rate, data = wavfile.read(file_path)
         total_samples = len(data)
@@ -103,6 +103,17 @@ def remove_pop(file_path, fade_in_ms=60, fade_out_ms=20):
             else:
                 data[-fade_out_len:, :] = (data[-fade_out_len:, :] * fade_out[:, None]).astype(data.dtype)
 
+        # Ajout du silence (padding) pour éviter la coupure de la 1re syllabe
+        pad_start_len = int(sample_rate * (pad_start_ms / 1000.0))
+        pad_end_len = int(sample_rate * (pad_end_ms / 1000.0))
+        if data.ndim == 1:
+            sil_start = np.zeros(pad_start_len, dtype=data.dtype)
+            sil_end = np.zeros(pad_end_len, dtype=data.dtype)
+        else:
+            sil_start = np.zeros((pad_start_len, data.shape[1]), dtype=data.dtype)
+            sil_end = np.zeros((pad_end_len, data.shape[1]), dtype=data.dtype)
+
+        data = np.concatenate([sil_start, data, sil_end], axis=0)
         wavfile.write(file_path, sample_rate, data)
         
     except Exception as e:
@@ -110,12 +121,18 @@ def remove_pop(file_path, fade_in_ms=60, fade_out_ms=20):
 
 
 def sanitize_text_for_tts(text: str) -> str:
+    # Retire "Natacha :" en début de phrase si présent
+    text = re.sub(r"^\s*Natacha\s*:\s*", "", text, flags=re.IGNORECASE)
+    # Remplace les symboles monétaires souvent ignorés par XTTS
+    text = text.replace("$", " dollars").replace("€", " euros")
     cleaned = re.sub(
         r"[^a-zA-Z0-9àâäéèêëîïôöùûüçÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ\s.,?!:;\-'\"()+=/%]",
         " ",
         text,
     )
-    return re.sub(r"\s+", " ", cleaned).strip()
+    # Retire les points finaux qui font dire "point" à XTTS
+    cleaned = re.sub(r"\s+", " ", cleaned).strip().rstrip(".")
+    return cleaned
 
 
 def get_wav_duration(fname):
@@ -212,10 +229,22 @@ print(f"--- NatachaMouth (Bouche NVIDIA) démarrée sur : {Config.DEVICE} ---")
 tts = TTS("tts_models/multilingual/multi-dataset/xtts_v2").to(Config.DEVICE)
 
 # 2. Connexion MQTT
+def on_connect(client, userdata, flags, reason_code, properties):
+    if reason_code == 0:
+        client.subscribe([("natacha/reponse", 0), ("natacha/status", 0)])
+        print("📡 [MQTT] Connecté et abonné aux topics.", flush=True)
+    else:
+        print(f"❌ [MQTT] Échec connexion : {reason_code}", flush=True)
+
+def on_disconnect(client, userdata, disconnect_flags, reason_code, properties):
+    print(f"⚠️ [MQTT] Déconnecté (code: {reason_code}). Reconnexion auto...", flush=True)
+
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+client.on_connect = on_connect
+client.on_disconnect = on_disconnect
 client.on_message = on_message
 client.connect(Config.MQTT_BROKER, Config.MQTT_PORT, 60)
-client.subscribe([("natacha/reponse", 0), ("natacha/status", 0)])
+
 
 # 3. UN SEUL DÉMARRAGE DU THREAD LECTEUR (après la création du client MQTT)
 threading.Thread(target=worker_audio, daemon=True).start()
