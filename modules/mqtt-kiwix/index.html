@@ -5,22 +5,68 @@
     <title>Natacha - MQTT Monitor</title>
     <script src="paho-mqtt.js"></script>
     <style>
-        body { font-family: sans-serif; background: #121212; color: #e0e0e0; margin: 0; padding: 20px; }
-        h1 { color: #4CAF50; }
-        #status { font-weight: bold; margin-bottom: 15px; }
-        .connected { color: #4CAF50; }
-        .disconnected { color: #F44336; }
+        /* Base sombre et rétro */
+        body { font-family: 'Courier New', monospace, sans-serif; background: #0a0a0a; color: #39FF14; margin: 0; padding: 20px; }
         
-        /* Style de la zone de saisie */
-        #input-container { margin-bottom: 15px; display: flex; gap: 10px; }
-        #question-input { flex-grow: 1; padding: 10px; background: #1e1e1e; border: 1px solid #333; color: #fff; border-radius: 4px; font-size: 14px; }
-        #send-btn { padding: 10px 20px; background: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
-        #send-btn:hover { background: #45a049; }
+        /* Titres en vert et bleus */
+        h1 { color: #00FF66; text-shadow: 0 0 5px rgba(0,255,102,0.3); border-bottom: 1px solid #1a1a1a; padding-bottom: 10px; }
+        h3 { color: #81C784; }
+        
+        #status { font-weight: bold; margin-bottom: 15px; font-size: 14px; }
+        .connected { color: #00FF66; text-shadow: 0 0 5px rgba(0,255,102,0.2); }
+        .disconnected { color: #FF3B30; text-shadow: 0 0 5px rgba(255,59,48,0.2); }
+        
+        /* Zone de saisie rétro */
+        #input-container { margin-bottom: 20px; display: flex; gap: 10px; }
+        #question-input { 
+            flex-grow: 1; 
+            padding: 12px; 
+            background: #111; 
+            border: 1px solid #00FF66; 
+            color: #39FF14; 
+            border-radius: 4px; 
+            font-size: 14px; 
+            font-family: monospace;
+            box-shadow: inset 0 0 5px rgba(0,255,102,0.1);
+        }
+        #question-input::placeholder { color: #004411; }
+        #question-input:focus { outline: none; border-color: #00FF66; box-shadow: 0 0 8px rgba(0,255,102,0.3); }
 
-        #messages { background: #1e1e1e; border: 1px solid #333; padding: 15px; height: 350px; overflow-y: scroll; font-family: monospace; border-radius: 5px; }
-        .msg { margin-bottom: 8px; border-bottom: 1px solid #2a2a2a; padding-bottom: 4px; }
+        #send-btn { 
+            padding: 10px 25px; 
+            background: #008833; 
+            color: #fff; 
+            border: 1px solid #00FF66; 
+            border-radius: 4px; 
+            cursor: pointer; 
+            font-weight: bold; 
+            font-family: monospace;
+            text-transform: uppercase;
+        }
+        #send-btn:hover { background: #00aa44; box-shadow: 0 0 8px rgba(0,255,102,0.4); }
+
+        /* Console d'affichage des messages */
+        #messages { 
+            background: #050505; 
+            border: 1px solid #333; 
+            padding: 15px; 
+            height: 450px; 
+            overflow-y: scroll; 
+            font-family: monospace; 
+            border-radius: 5px; 
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+        }
+        
+        /* Ajustement des scrollbars pour l'immersion */
+        #messages::-webkit-scrollbar { width: 8px; }
+        #messages::-webkit-scrollbar-track { background: #050505; }
+        #messages::-webkit-scrollbar-thumb { background: #111; border: 1px solid #333; }
+
+        /* Format des logs */
+        .msg { margin-bottom: 8px; border-bottom: 1px solid #111; padding-bottom: 6px; font-size: 13px; line-height: 1.4; }
+        .timestamp { color: #666; }
         .topic { color: #64B5F6; font-weight: bold; }
-        .payload { color: #81C784; }
+        .payload { color: #a5d6a7; }
     </style>
 </head>
 <body>
@@ -28,7 +74,7 @@
     <h1>🌐 Natacha - Dashboard MQTT Local</h1>
     <div id="status" class="disconnected">État : Connexion en cours...</div>
     
-    <!-- Zone de saisie pour envoyer une question -->
+    <!-- Zone de saisie -->
     <div id="input-container">
         <input type="text" id="question-input" placeholder="Posez une question à Natacha (ex: Natacha, racontes-moi une blague)..." onkeypress="checkEnter(event)">
         <button id="send-btn" onclick="sendQuestion()">Envoyer</button>
@@ -36,36 +82,62 @@
 
     <h3>Flux des messages en direct (natacha/#) :</h3>
     <div id="messages"></div>
-<script>
-        let client;
 
-        // File d'attente audio et état de lecture
+    <script>
+        let client;
         let audioQueue = [];
         let isPlaying = false;
+
+        function base64ToBlob(base64, mime) {
+            const byteCharacters = atob(base64);
+            const byteArrays = [];
+            const sliceSize = 512;
+
+            for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
+                const slice = byteCharacters.slice(offset, offset + sliceSize);
+                const byteNumbers = new Array(slice.length);
+                for (let i = 0; i < slice.length; i++) {
+                    byteNumbers[i] = slice.charCodeAt(i);
+                }
+                const byteArray = new Uint8Array(byteNumbers);
+                byteArrays.push(byteArray);
+            }
+
+            return new Blob(byteArrays, { type: mime });
+        }
 
         function processAudioQueue() {
             if (isPlaying || audioQueue.length === 0) return;
 
             isPlaying = true;
             const base64Data = audioQueue.shift();
-            const audio = new Audio("data:audio/wav;base64," + base64Data);
+
+            const blob = base64ToBlob(base64Data, 'audio/wav');
+            const audioUrl = URL.createObjectURL(blob);
+            
+            const audio = new Audio(audioUrl);
+            audio.preload = "auto";
 
             audio.onended = function() {
                 isPlaying = false;
+                URL.revokeObjectURL(audioUrl);
                 processAudioQueue();
             };
 
             audio.onerror = function(err) {
                 console.error("Erreur lecture audio :", err);
                 isPlaying = false;
+                URL.revokeObjectURL(audioUrl);
                 processAudioQueue();
             };
 
-            audio.play().catch(err => {
-                console.warn("⚠️ Autoplay bloqué : clique sur la page !", err);
-                isPlaying = false;
-                processAudioQueue();
-            });
+            setTimeout(() => {
+                audio.play().catch(err => {
+                    console.warn("⚠️ Autoplay bloqué :", err);
+                    isPlaying = false;
+                    processAudioQueue();
+                });
+            }, 250); // Remis à 250ms car le retard de 5000ms n'est plus nécessaire après notre fix
         }
 
         function playBase64Audio(base64Data) {
@@ -94,21 +166,19 @@
                 let topic = message.destinationName;
                 let payloadStr = message.payloadString;
 
-                // Interception spécifique pour l'audio du dashboard
                 if (topic === "natacha/dashboard/audio") {
                     try {
                         let audioJson = JSON.parse(payloadStr);
                         if (audioJson.data) {
                             playBase64Audio(audioJson.data);
                         }
-                        // Affichage raccourci dans le journal pour éviter de polluer avec le long pavé Base64
                         payloadStr = `🔊 [Fichier audio reçu : ${audioJson.filename || "audio.wav"}]`;
                     } catch (e) {
                         console.error("Erreur de décodage JSON audio :", e);
                     }
                 }
 
-                let html = `<div class="msg">[${time}] <span class="topic">${topic}</span> : <span class="payload">${escapeHtml(payloadStr)}</span></div>`;
+                let html = `<div class="msg"><span class="timestamp">[${time}]</span> <span class="topic">${topic}</span> : <span class="payload">${escapeHtml(payloadStr)}</span></div>`;
                 container.innerHTML += html;
                 container.scrollTop = container.scrollHeight;
             };
@@ -132,7 +202,6 @@
             connectMQTT();
         };
 
-        // Envoi de la question
         function sendQuestion() {
             let input = document.getElementById("question-input");
             let text = input.value.trim();
