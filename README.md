@@ -102,3 +102,258 @@ cd ~/Natacha-Project
 # 3. Rendre le script exécutable et lancer l'installation
 chmod +x install.sh
 ./install.sh
+```
+
+![script install.sh](assets/install_sh.png)
+
+---
+
+### 1. Installation manuelle de Miniconda3 (Commun à tous les nœuds)
+
+Si Miniconda n'est pas encore présent sur votre système (PC Intel/AMD) :
+
+```bash
+wget [https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh](https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh)
+./Miniconda3-latest-Linux-x86_64.sh
+```
+
+Validez l'installation, autorisez `conda init` et acceptez les conditions d'utilisation si nécessaire :
+
+```bash
+conda tos accept --override-channels --channel [https://repo.anaconda.com/pkgs/main](https://repo.anaconda.com/pkgs/main)
+conda tos accept --override-channels --channel [https://repo.anaconda.com/pkgs/r](https://repo.anaconda.com/pkgs/r)
+source ~/.bashrc
+```
+
+---
+
+## 👂 L'Oreille (Nœud STT & Audio)
+
+1. **Création et activation de l'environnement :**
+
+```bash
+conda create -n oreille_natacha python=3.11 -y
+conda activate oreille_natacha
+```
+
+2. **Clonage et installation des dépendances :**
+
+```bash
+git clone [https://github.com/TVIEIL/Projet-Natacha-V2.git](https://github.com/TVIEIL/Projet-Natacha-V2.git) Natacha-Project
+cd ~/Natacha-Project/modules/ear
+
+conda install -c conda-forge pyaudio -y
+pip install -r requirements.txt
+```
+
+3. **Calibrage Audio et Configuration :**
+   Branchez votre micro-casque et lancez :
+
+```bash
+python3 setup_audio.py
+```
+
+![Setup Audio](assets/setup_audio.png)
+
+Copiez et remplissez vos identifiants dans `secrets_natacha.py`.
+
+4. **Service Systemd (Mode Utilisateur) :**
+
+```bash
+mkdir -p ~/.config/systemd/user/
+cat << EOF > ~/.config/systemd/user/oreille_natacha.service
+[Unit]
+Description=Oreille de Natacha (Whisper) - User Mode
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Natacha-Project/modules/ear
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=/bin/sleep 10
+ExecStart=%h/miniconda3/envs/oreille_natacha/bin/python3 %h/Natacha-Project/modules/ear/oreille_v1_30.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+EOF
+
+systemctl --user daemon-reload
+systemctl --user enable --now oreille_natacha.service
+```
+
+---
+
+## 🧠 Le Cerveau (Nœud Cognitif & LLM)
+
+1. **Compilation de `llama.cpp` :**
+
+```bash
+cd ~
+git clone [https://github.com/ggerganov/llama.cpp](https://github.com/ggerganov/llama.cpp)
+cd llama.cpp
+mkdir build && cd build
+cmake ..
+cmake --build . --config Release
+```
+
+2. **Téléchargement du Modèle :**
+
+```bash
+mkdir -p ~/modeles_natacha
+cd ~/modeles_natacha
+wget [https://huggingface.co/TheBloke/OpenHermes-2.5-Mistral-7B-GGUF/resolve/main/openhermes-2.5-mistral-7b.Q4_K_M.gguf](https://huggingface.co/TheBloke/OpenHermes-2.5-Mistral-7B-GGUF/resolve/main/openhermes-2.5-mistral-7b.Q4_K_M.gguf)
+```
+
+3. **Environnement Python du Cerveau :**
+
+```bash
+conda create -n cerveau_natacha python=3.11 -y
+conda activate cerveau_natacha
+pip install -r ~/Natacha-Project/modules/brain/requirements.txt
+```
+
+4. **Service Systemd du Cerveau :**
+
+```bash
+cat << EOF > ~/.config/systemd/user/natacha-brain.service
+[Unit]
+Description=Cerveau de Natacha - Serveur Llama.cpp
+After=network.target
+
+[Service]
+LimitMEMLOCK=infinity
+WorkingDirectory=%h/llama.cpp
+ExecStart=%h/llama.cpp/build/bin/llama-server \
+    -m %h/modeles_natacha/openhermes-2.5-mistral-7b.Q4_K_M.gguf \
+    --ctx-size 2048 \
+    --threads 12 \
+    --flash-attn on \
+    --mlock \
+    --host 127.0.0.1 \
+    --port 8000
+Restart=always
+RestartSec=10
+MemoryMax=16G
+MemoryHigh=15G
+
+[Install]
+WantedBy=default.target
+EOF
+
+systemctl --user daemon-reload
+systemctl --user enable --now natacha-brain.service
+```
+
+---
+
+## 👄 La Bouche (Nœud Synthèse Vocale - XTTS v2)
+
+La Bouche utilise `XTTS v2` propulsé par PyTorch avec accélération CUDA.
+
+1. **Environnement Conda dédié (`bouche_natacha`) :**
+
+```bash
+conda create -n bouche_natacha python=3.10 -y
+conda activate bouche_natacha
+```
+
+2. **Installation de PyTorch (CUDA 12.1) :**
+
+```bash
+pip install "torch==2.5.1+cu121" "torchaudio==2.5.1+cu121" "torchvision==0.20.1+cu121" --index-url [https://download.pytorch.org/whl/cu121](https://download.pytorch.org/whl/cu121)
+```
+
+3. **Dépendances et versions figées (`requirements.txt`) :**
+
+```bash
+cd ~/Natacha-Project/modules/mouth
+pip install -r requirements.txt
+```
+
+*(Le `requirements.txt` inclut `transformers==4.40.0`, `TTS==0.22.0`, `numpy==1.22.0`, `networkx==2.8.8` et `setuptools==70.0.0`.)*
+
+4. **Service Systemd de la Bouche (`natachamouth.service`) :**
+
+```bash
+mkdir -p ~/.config/systemd/user/
+cat << EOF > ~/.config/systemd/user/natachamouth.service
+[Unit]
+Description=Bouche de Natacha - Synthèse Vocale (XTTS v2 / GStreamer)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Natacha-Project/modules/mouth
+ExecStart=%h/miniconda3/envs/bouche_natacha/bin/python3 main.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+EOF
+
+systemctl --user daemon-reload
+systemctl --user enable --now natachamouth.service
+```
+
+---
+
+## 📊 Natacha - Dashboard HTTPS, Sécurité WSS & Supervision Ansible (`mqtt-kiwix`)
+
+Le module `modules/mqtt-kiwix/` centralise l'interface de contrôle HTTPS, le chiffrement TLS du broker MQTT et la supervision des nœuds via Ansible.
+
+1. **Fonctionnalités clés :**
+   * **Serveur Web HTTPS (`https_server.py`) :** Sert l'interface du Dashboard sur le port `8090` (`https://192.168.1.80:8090`) à l'aide d'un certificat TLS local (`~/mqtt/data/certs/natacha.crt` et `natacha.key`), créant un contexte sécurisé requis par les navigateurs modernes.
+   * **Broker MQTT over WSS :** Communication temps réel chiffrée entre le navigateur et Mosquitto sur le port `9001` (`wss://192.168.1.80:9001`).
+   * **Dictée vocale locale & retour audio :** Reconnaissance vocale intégrée directement dans le navigateur (compatible traitement 100 % hors-ligne sous Firefox) avec bouton **🎙️ DICTER** et lecture automatique des réponses audio synthétisées (`natacha/dashboard/audio`).
+   * **Supervision & contrôle distant (`ansible-nodes/`) :** Déploiement automatisé via `deploy_agent.yml` d'un agent léger (`agent_services.py` / `natacha-agent.service`) sur chaque machine du cluster pour afficher l'état des services en temps réel et les piloter (`Start`, `Stop`, `Restart`) d'un clic depuis l'interface web.
+
+2. **Lancement du Dashboard et déploiement des agents :**
+
+```bash
+# Démarrer le service du Dashboard HTTPS
+systemctl --user daemon-reload
+systemctl --user enable --now natacha-dashboard.service
+
+# Déployer l'agent de supervision MQTT sur tous les nœuds du cluster
+cd ~/Natacha-Project/modules/mqtt-kiwix/ansible-nodes
+ansible-playbook -i hosts deploy_agent.yml --ask-become-pass
+```
+
+---
+
+## 📡 Topologie des Flux MQTT & Réseau
+
+* `natacha/question` 📥 Réception du texte de l'Oreille (ou du Dashboard vocal) vers le Cerveau.
+* `natacha/reponse` 📤 Envoi de la réponse (phrase par phrase) vers la Bouche et le Dashboard.
+* `natacha/dashboard/audio` 🔊 Diffusion des fichiers audio WAV synthétisés vers l'interface web.
+* `natacha/apprendre` 💾 Mémorisation d'une nouvelle connaissance dans `ChromaDB`.
+* `natacha/cluster/status/#` & `natacha/cluster/cmd/#` 🖥️ Télémétrie et commandes `systemd` des nœuds du cluster.
+* **Broker MQTT/WSS (`9001`), Dashboard HTTPS (`8090`), `apt-cacher-ng` (`3142`) & Kiwix :** Hébergés sur le serveur dédié (`192.168.1.80`).
+
+---
+
+## 📚 Base de Connaissances (Kiwix)
+
+Pour alimenter la base de connaissances locale (RAG) sur le serveur dédié :
+
+* **Fichier préconisé :** `wikipedia_fr_physics_maxi_2026-04.zim` (ou version plus récente).
+* **Téléchargement :** https://download.kiwix.org/zim/wikipedia/
+
+---
+
+## 📦 Remerciements & Dépendances Clés
+
+* **coqui-ai/TTS (XTTS v2)** - Synthèse vocale neuronale avancée avec clonage de voix.
+* **ggerganov/llama.cpp** - Inférence LLM locale ultra-rapide.
+* **openai/whisper / Faster-Whisper** - Transcription STT.
+* **Eclipse Paho MQTT & Mosquitto** - Messagerie asynchrone sécurisée (TLS/WSS) du cluster.
+* **chroma-core/chroma** - Mémoire vectorielle à long terme.
+* **Ansible** - Orchestration, mise à jour (`apt-cacher-ng`) et supervision des nœuds.
+* **Google Gemini** - Co-développeur IA pour l'architecture, le débogage et la documentation.
+
+Développé par **Thierry VIEIL** - 2026
