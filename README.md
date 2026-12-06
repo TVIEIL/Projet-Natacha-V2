@@ -77,7 +77,7 @@ https://youtube.com/watch?v=ivVGWKrNOFM&is=WevjTCej9jadv8qc
 
 ​Natacha - Dashboard : Interface de supervision et de monitoring temps réel de l'état de santé du cluster et des flux MQTT.
 
-http://192.168.1.80:8090/
+[http://192.168.1.80:8090/](https://192.168.1.80:8090)
 
 ![Nouveau Natacha Dashboard](assets/dashboard-natacha2.png)
 
@@ -91,7 +91,7 @@ Le projet utilise les accélérateurs matériels disponibles :
 
 | Hardware | Backend Accelerators | Utilisation Optimale |
 | :--- | :--- | :--- |
-| **Intel ULTRA** | Core Ultra 9 285H / 16Go RAM DDR5 2x 8Go 5600MHz| Cerveau (Inférence LLM ultra-rapide) |
+| **Intel ULTRA** | Core Ultra 9 285H / 32Go RAM DDR5 2x 16Go 5600MHz| Cerveau (Inférence LLM ultra-rapide) |
 | **Intel Core** | Intel Core i5 14th gen (AVX-512) / 32 Go RAM | Oreille (medium-Whisper STT) |
 | **Intel Core** | Intel Core i9 9880H / GTX 1650 4Go (CUDA) / 16 Go RAM | Bouche (`XTTS v2` - Synthèse Vocale) |
 | **AMD Ryzen** | Ryzen 7 5800U 16Go Mosquitto MQTT & Kiwix-server | Communication & Base Documentaire ZIM |
