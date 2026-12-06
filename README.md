@@ -113,7 +113,7 @@ chmod +x install.sh
 Si Miniconda n'est pas encore présent sur votre système (PC Intel/AMD) :
 
 ```bash
-wget [https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh](https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh)
+wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
 ./Miniconda3-latest-Linux-x86_64.sh
 ```
 
