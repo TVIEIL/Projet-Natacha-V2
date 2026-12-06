@@ -1,0 +1,9 @@
+[ubuntu_servers]
+192.168.1.90
+192.168.1.100
+192.168.1.110
+localhost ansible_connection=local
+
+[ubuntu_servers:vars]
+ansible_user=vieil
+ansible_ssh_private_key_file=~/.ssh/id_ed25519

@@ -1,0 +1,79 @@
+- name: Déploiement de l'agent de supervision MQTT Natacha
+  hosts: ubuntu_servers
+  vars:
+    agent_dir: "/home/vieil/natacha_agent"
+  tasks:
+    - name: Installer python3-paho-mqtt via APT
+      become: true
+      ansible.builtin.apt:
+        name: python3-paho-mqtt
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Autoriser systemctl sans mot de passe pour vieil
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/natacha-systemctl
+        content: "vieil ALL=(ALL) NOPASSWD: /bin/systemctl start *, /bin/systemctl stop *, /bin/systemctl restart *\n"
+        owner: root
+        group: root
+        mode: '0440'
+        validate: 'visudo -cf %s'
+
+    - name: Activer linger pour l'utilisateur vieil
+      become: true
+      ansible.builtin.command: loginctl enable-linger vieil
+      changed_when: false
+
+    - name: Créer le dossier de l'agent
+      ansible.builtin.file:
+        path: "{{ agent_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Copier agent_services.py sur chaque nœud
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/agent_services.py"
+        dest: "{{ agent_dir }}/agent_services.py"
+        mode: '0755'
+      notify: Redémarrer natacha-agent
+
+    - name: Créer le répertoire systemd user
+      ansible.builtin.file:
+        path: "/home/vieil/.config/systemd/user"
+        state: directory
+        mode: '0755'
+
+    - name: Déployer le service systemd utilisateur natacha-agent.service
+      ansible.builtin.copy:
+        dest: "/home/vieil/.config/systemd/user/natacha-agent.service"
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Agent MQTT de supervision des services Natacha
+          After=network-online.target
+
+          [Service]
+          ExecStart=/usr/bin/python3 {{ agent_dir }}/agent_services.py
+          Restart=always
+          RestartSec=5
+
+          [Install]
+          WantedBy=default.target
+      notify: Redémarrer natacha-agent
+
+    - name: Recharger systemd user et activer l'agent
+      ansible.builtin.systemd:
+        name: natacha-agent.service
+        scope: user
+        daemon_reload: true
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Redémarrer natacha-agent
+      ansible.builtin.systemd:
+        name: natacha-agent.service
+        scope: user
+        state: restarted

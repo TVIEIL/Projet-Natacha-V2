@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Natacha - MQTT Monitor</title>
     <script src="paho-mqtt.js"></script>
     <style>
@@ -9,17 +10,18 @@
         body { font-family: 'Courier New', monospace, sans-serif; background: #0a0a0a; color: #39FF14; margin: 0; padding: 20px; }
         
         /* Titres en vert et bleus */
-        h1 { color: #00FF66; text-shadow: 0 0 5px rgba(0,255,102,0.3); border-bottom: 1px solid #1a1a1a; padding-bottom: 10px; }
-        h3 { color: #81C784; }
+        h1 { color: #00FF66; text-shadow: 0 0 5px rgba(0,255,102,0.3); border-bottom: 1px solid #1a1a1a; padding-bottom: 10px; font-size: 22px; }
+        h3 { color: #81C784; margin-top: 20px; margin-bottom: 10px; }
         
         #status { font-weight: bold; margin-bottom: 15px; font-size: 14px; }
         .connected { color: #00FF66; text-shadow: 0 0 5px rgba(0,255,102,0.2); }
         .disconnected { color: #FF3B30; text-shadow: 0 0 5px rgba(255,59,48,0.2); }
         
         /* Zone de saisie rétro */
-        #input-container { margin-bottom: 20px; display: flex; gap: 10px; }
+        #input-container { margin-bottom: 20px; display: flex; gap: 8px; flex-wrap: wrap; }
         #question-input { 
             flex-grow: 1; 
+            min-width: 220px;
             padding: 12px; 
             background: #111; 
             border: 1px solid #00FF66; 
@@ -32,8 +34,8 @@
         #question-input::placeholder { color: #004411; }
         #question-input:focus { outline: none; border-color: #00FF66; box-shadow: 0 0 8px rgba(0,255,102,0.3); }
 
-        #send-btn { 
-            padding: 10px 25px; 
+        .retro-btn { 
+            padding: 10px 18px; 
             background: #008833; 
             color: #fff; 
             border: 1px solid #00FF66; 
@@ -43,14 +45,72 @@
             font-family: monospace;
             text-transform: uppercase;
         }
-        #send-btn:hover { background: #00aa44; box-shadow: 0 0 8px rgba(0,255,102,0.4); }
+        .retro-btn:hover { background: #00aa44; box-shadow: 0 0 8px rgba(0,255,102,0.4); }
+        
+        #mic-btn { background: #004d26; }
+        #mic-btn.recording { background: #b71c1c; border-color: #FF3B30; box-shadow: 0 0 10px rgba(255,59,48,0.6); }
+
+        /* Panneau de supervision des services */
+        #nodes-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .node-card {
+            background: #0f0f0f;
+            border: 1px solid #1f4d2e;
+            border-radius: 5px;
+            padding: 12px;
+            box-shadow: inset 0 0 8px rgba(0,255,102,0.05);
+        }
+        .node-card.offline {
+            border-color: #333;
+            opacity: 0.6;
+        }
+        .node-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #64B5F6;
+            font-weight: bold;
+            border-bottom: 1px solid #1a1a1a;
+            padding-bottom: 6px;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        .service-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 6px;
+            margin-bottom: 5px;
+            background: #050505;
+            border: 1px solid #1a1a1a;
+            border-radius: 3px;
+            font-size: 13px;
+        }
+        .srv-actions button {
+            background: #111;
+            color: #39FF14;
+            border: 1px solid #2e7d32;
+            border-radius: 3px;
+            cursor: pointer;
+            padding: 3px 7px;
+            margin-left: 3px;
+            font-size: 12px;
+        }
+        .srv-actions button:hover {
+            background: #008833;
+            color: #fff;
+        }
 
         /* Console d'affichage des messages */
         #messages { 
             background: #050505; 
             border: 1px solid #333; 
             padding: 15px; 
-            height: 450px; 
+            height: 380px; 
             overflow-y: scroll; 
             font-family: monospace; 
             border-radius: 5px; 
@@ -74,10 +134,20 @@
     <h1>🌐 Natacha - Dashboard MQTT Local</h1>
     <div id="status" class="disconnected">État : Connexion en cours...</div>
     
-    <!-- Zone de saisie -->
+    <!-- Zone de saisie + Micro mobile -->
     <div id="input-container">
         <input type="text" id="question-input" placeholder="Posez une question à Natacha (ex: Natacha, racontes-moi une blague)..." onkeypress="checkEnter(event)">
-        <button id="send-btn" onclick="sendQuestion()">Envoyer</button>
+        <button id="mic-btn" class="retro-btn" onclick="toggleDictee()" title="Dictée vocale (Mobile/PC)">🎙️ Dicter</button>
+        <button id="send-btn" class="retro-btn" onclick="sendQuestion()">Envoyer</button>
+    </div>
+
+    <!-- Supervision des services du cluster -->
+    <h3>🖥️ Supervision & Contrôle du Cluster :</h3>
+    <div id="nodes-grid">
+        <div class="node-card offline">
+            <div class="node-header"><span>En attente de télémétrie...</span></div>
+            <div style="font-size:12px; color:#666;">Topic : natacha/systeme/+/status</div>
+        </div>
     </div>
 
     <h3>Flux des messages en direct (natacha/#) :</h3>
@@ -87,6 +157,9 @@
         let client;
         let audioQueue = [];
         let isPlaying = false;
+        let nodesState = {};
+        let recognition = null;
+        let isRecording = false;
 
         function base64ToBlob(base64, mime) {
             const byteCharacters = atob(base64);
@@ -137,7 +210,7 @@
                     isPlaying = false;
                     processAudioQueue();
                 });
-            }, 250); // Remis à 250ms car le retard de 5000ms n'est plus nécessaire après notre fix
+            }, 250);
         }
 
         function playBase64Audio(base64Data) {
@@ -145,13 +218,122 @@
             processAudioQueue();
         }
 
+        /* --- GESTION DES SERVICES DU CLUSTER --- */
+        function sendServiceCmd(noeud, service, action) {
+            if (!client || !client.isConnected()) {
+                alert("Erreur : Non connecté au broker MQTT !");
+                return;
+            }
+            const payload = JSON.stringify({ service: service, action: action });
+            const message = new Paho.Message(payload);
+            message.destinationName = `natacha/systeme/${noeud}/cmd`;
+            client.send(message);
+        }
+
+        function renderNodesGrid() {
+            const grid = document.getElementById("nodes-grid");
+            const noeuds = Object.keys(nodesState).sort();
+            if (noeuds.length === 0) return;
+
+            grid.innerHTML = "";
+            noeuds.forEach(noeud => {
+                const data = nodesState[noeud];
+                const isOnline = data.online !== false;
+                let servicesHtml = "";
+
+                if (!isOnline || !data.services || Object.keys(data.services).length === 0) {
+                    servicesHtml = `<div style="font-size:12px; color:#FF3B30;">⚫ Nœud hors ligne</div>`;
+                } else {
+                    for (const [srv, etat] of Object.entries(data.services)) {
+                        let dotColor = "#FF9800"; // inactive / activating
+                        if (etat === "active") dotColor = "#00FF66";
+                        else if (etat === "failed") dotColor = "#FF3B30";
+
+                        const shortName = srv.replace(".service", "");
+                        servicesHtml += `
+                            <div class="service-row">
+                                <span><strong style="color:${dotColor};">●</strong> ${escapeHtml(shortName)} <span style="color:#666; font-size:11px;">(${escapeHtml(etat)})</span></span>
+                                <div class="srv-actions">
+                                    <button onclick="sendServiceCmd('${noeud}','${srv}','start')" title="Démarrer">▶</button>
+                                    <button onclick="sendServiceCmd('${noeud}','${srv}','restart')" title="Redémarrer">🔄</button>
+                                    <button onclick="sendServiceCmd('${noeud}','${srv}','stop')" title="Arrêter">⏹</button>
+                                </div>
+                            </div>`;
+                    }
+                }
+
+                grid.innerHTML += `
+                    <div class="node-card ${isOnline ? '' : 'offline'}">
+                        <div class="node-header">
+                            <span>🖥️ ${escapeHtml(noeud)}</span>
+                            <span style="font-size:11px; color:${isOnline ? '#00FF66' : '#FF3B30'};">${isOnline ? 'EN LIGNE' : 'HORS LIGNE'}</span>
+                        </div>
+                        ${servicesHtml}
+                    </div>`;
+            });
+        }
+
+        /* --- DICTÉE VOCALE MOBILE / PC --- */
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const micBtn = document.getElementById("mic-btn");
+            if (!SpeechRecognition) {
+                micBtn.style.display = "none";
+                return;
+            }
+            recognition = new SpeechRecognition();
+            recognition.lang = "fr-FR";
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+
+            recognition.onresult = function(event) {
+                const transcript = event.results[0][0].transcript;
+                document.getElementById("question-input").value = transcript;
+                sendQuestion();
+            };
+
+            recognition.onerror = function(event) {
+                console.error("Erreur reconnaissance vocale :", event.error);
+                stopMicUI();
+            };
+
+            recognition.onend = function() {
+                stopMicUI();
+            };
+        }
+
+        function stopMicUI() {
+            isRecording = false;
+            const micBtn = document.getElementById("mic-btn");
+            micBtn.classList.remove("recording");
+            micBtn.innerText = "🎙️ Dicter";
+        }
+
+        function toggleDictee() {
+            if (!recognition) return;
+            if (isRecording) {
+                recognition.stop();
+                stopMicUI();
+            } else {
+                try {
+                    recognition.start();
+                    isRecording = true;
+                    const micBtn = document.getElementById("mic-btn");
+                    micBtn.classList.add("recording");
+                    micBtn.innerText = "🔴 Parle...";
+                } catch (e) {
+                    console.error("Impossible de démarrer le micro :", e);
+                }
+            }
+        }
+
         window.onload = function() {
+            initSpeechRecognition();
+
             const brokerHost = window.location.hostname || "192.168.1.80";
             const brokerPort = 9001;
             const clientId = "natacha_web_monitor_" + Math.random().toString(16).substring(2, 8);
 
-            console.log(`Connexion à ws://${brokerHost}:${brokerPort} ...`);
-            
             client = new Paho.Client(brokerHost, Number(brokerPort), clientId);
 
             client.onConnectionLost = function (responseObject) {
@@ -161,10 +343,25 @@
             };
 
             client.onMessageArrived = function (message) {
-                let container = document.getElementById("messages");
-                let time = new Date().toLocaleTimeString();
                 let topic = message.destinationName;
                 let payloadStr = message.payloadString;
+
+                // Interception de la télémétrie des services (sans saturer le flux texte)
+                if (topic.startsWith("natacha/systeme/") && topic.endsWith("/status")) {
+                    try {
+                        const statusData = JSON.parse(payloadStr);
+                        if (statusData.noeud) {
+                            nodesState[statusData.noeud] = statusData;
+                            renderNodesGrid();
+                        }
+                    } catch (e) {
+                        console.error("Erreur JSON statut nœud :", e);
+                    }
+                    return;
+                }
+
+                let container = document.getElementById("messages");
+                let time = new Date().toLocaleTimeString();
 
                 if (topic === "natacha/dashboard/audio") {
                     try {
@@ -195,7 +392,7 @@
                         document.getElementById("status").innerText = "État : Échec de connexion (" + message.errorMessage + ")";
                         setTimeout(connectMQTT, 4000);
                     },
-                    useSSL: false
+                    useSSL: true
                 });
             }
 
@@ -224,7 +421,7 @@
         }
 
         function escapeHtml(text) {
-            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         }
     </script>
 </body>
