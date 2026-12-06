@@ -13,19 +13,12 @@
 # limitations under the License.
 
 [Unit]
-Description=Oreille de Natacha (Whisper)
-After=network.target pulseaudio.service
-...
-
-[Unit]
 Description=Serveur Kiwix pour Natacha (Physique)
 After=network.target
 
 [Service]
-# On utilise ton utilisateur pour les permissions
 User=vieil
-# Chemin exact vers le binaire et l'archive ZIM
-ExecStart=/home/vieil/kiwix/kiwix-tools_linux-x86_64-3.8.2/kiwix-serve --port 8080 %h/kiwix/wikipedia_fr_physics_maxi_2026-04.zim
+ExecStart=/home/vieil/kiwix/kiwix-tools_linux-x86_64-3.8.2/kiwix-serve --port 8080 /home/vieil/kiwix/wikipedia_fr_physics_maxi_2026-04.zim
 Restart=always
 RestartSec=3
 
