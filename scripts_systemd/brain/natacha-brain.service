@@ -21,21 +21,27 @@ After=network.target
 LimitMEMLOCK=infinity
 WorkingDirectory=/home/vieil/llama.cpp
 
+
 ExecStart=/home/vieil/llama.cpp/build/bin/llama-server \
-    -m %h/modeles_natacha/openhermes-2.5-mistral-7b.Q4_K_M.gguf \
-    --ctx-size 2048 \
-    --threads 12 \
+    -m /home/vieil/modeles_natacha/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf \
+    --ctx-size 8192 \
+    --threads 6 \
+    --threads-batch 16 \
     --flash-attn on \
+    --cache-type-k q8_0 \
+    --cache-type-v q8_0 \
+    --cache-reuse 256 \
     --mlock \
     --host 127.0.0.1 \
     --port 8000
+
 
 Restart=always
 RestartSec=10
 
 # Gestion de la mémoire
-MemoryMax=16G
-MemoryHigh=15G
+MemoryMax=24.0G
+MemoryHigh=20.0G
 
 [Install]
 # Indispensable pour le mode --user
