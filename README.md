@@ -120,8 +120,8 @@ wget [https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh](htt
 Validez l'installation, autorisez `conda init` et acceptez les conditions d'utilisation si nécessaire :
 
 ```bash
-conda tos accept --override-channels --channel [https://repo.anaconda.com/pkgs/main](https://repo.anaconda.com/pkgs/main)
-conda tos accept --override-channels --channel [https://repo.anaconda.com/pkgs/r](https://repo.anaconda.com/pkgs/r)
+conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main
+conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r
 source ~/.bashrc
 ```
 
@@ -139,7 +139,7 @@ conda activate oreille_natacha
 2. **Clonage et installation des dépendances :**
 
 ```bash
-git clone [https://github.com/TVIEIL/Projet-Natacha-V2.git](https://github.com/TVIEIL/Projet-Natacha-V2.git) Natacha-Project
+git clone https://github.com/TVIEIL/Projet-Natacha-V2.git Natacha-Project
 cd ~/Natacha-Project/modules/ear
 
 conda install -c conda-forge pyaudio -y
@@ -191,7 +191,7 @@ systemctl --user enable --now oreille_natacha.service
 
 ```bash
 cd ~
-git clone [https://github.com/ggerganov/llama.cpp](https://github.com/ggerganov/llama.cpp)
+git clone https://github.com/ggerganov/llama.cpp
 cd llama.cpp
 mkdir build && cd build
 cmake ..
@@ -203,7 +203,7 @@ cmake --build . --config Release
 ```bash
 mkdir -p ~/modeles_natacha
 cd ~/modeles_natacha
-wget [https://huggingface.co/TheBloke/OpenHermes-2.5-Mistral-7B-GGUF/resolve/main/openhermes-2.5-mistral-7b.Q4_K_M.gguf](https://huggingface.co/TheBloke/OpenHermes-2.5-Mistral-7B-GGUF/resolve/main/openhermes-2.5-mistral-7b.Q4_K_M.gguf)
+wget https://huggingface.co/TheBloke/OpenHermes-2.5-Mistral-7B-GGUF/resolve/main/openhermes-2.5-mistral-7b.Q4_K_M.gguf
 ```
 
 3. **Environnement Python du Cerveau :**
@@ -262,7 +262,7 @@ conda activate bouche_natacha
 2. **Installation de PyTorch (CUDA 12.1) :**
 
 ```bash
-pip install "torch==2.5.1+cu121" "torchaudio==2.5.1+cu121" "torchvision==0.20.1+cu121" --index-url [https://download.pytorch.org/whl/cu121](https://download.pytorch.org/whl/cu121)
+pip install "torch==2.5.1+cu121" "torchaudio==2.5.1+cu121" "torchvision==0.20.1+cu121" --index-url https://download.pytorch.org/whl/cu121
 ```
 
 3. **Dépendances et versions figées (`requirements.txt`) :**
