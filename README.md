@@ -102,7 +102,7 @@ Le projet utilise les accélérateurs matériels disponibles :
 
 📋 Prérequis Système
 
-Le projet Natacha est développé et optimisé pour Ubuntu 24.04 LTS. L'utilisation de cette version garantit la stabilité des flux audio et la gestion correcte des environnements Conda.
+Le projet Natacha est développé et optimisé pour Ubuntu 26.04 LTS. L'utilisation de cette version garantit la stabilité des flux audio et la gestion correcte des environnements Conda.
 
 🚀 Installation Rapide (Recommandé)
 
