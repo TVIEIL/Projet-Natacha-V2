@@ -6,142 +6,127 @@
     <title>Natacha - MQTT Monitor</title>
     <script src="paho-mqtt.js"></script>
     <style>
-        /* Base sombre et rétro */
         body { font-family: 'Courier New', monospace, sans-serif; background: #0a0a0a; color: #39FF14; margin: 0; padding: 20px; }
-        
-        /* Titres en vert et bleus */
         h1 { color: #00FF66; text-shadow: 0 0 5px rgba(0,255,102,0.3); border-bottom: 1px solid #1a1a1a; padding-bottom: 10px; font-size: 22px; }
         h3 { color: #81C784; margin-top: 20px; margin-bottom: 10px; }
-        
         #status { font-weight: bold; margin-bottom: 15px; font-size: 14px; }
         .connected { color: #00FF66; text-shadow: 0 0 5px rgba(0,255,102,0.2); }
         .disconnected { color: #FF3B30; text-shadow: 0 0 5px rgba(255,59,48,0.2); }
-        
-        /* Zone de saisie rétro */
+
         #input-container { margin-bottom: 20px; display: flex; gap: 8px; flex-wrap: wrap; }
-        #question-input { 
-            flex-grow: 1; 
-            min-width: 220px;
-            padding: 12px; 
-            background: #111; 
-            border: 1px solid #00FF66; 
-            color: #39FF14; 
-            border-radius: 4px; 
-            font-size: 14px; 
-            font-family: monospace;
-            box-shadow: inset 0 0 5px rgba(0,255,102,0.1);
+        #question-input {
+            flex-grow: 1; min-width: 220px; padding: 12px; background: #111;
+            border: 1px solid #00FF66; color: #39FF14; border-radius: 4px;
+            font-size: 14px; font-family: monospace; box-shadow: inset 0 0 5px rgba(0,255,102,0.1);
         }
         #question-input::placeholder { color: #004411; }
         #question-input:focus { outline: none; border-color: #00FF66; box-shadow: 0 0 8px rgba(0,255,102,0.3); }
 
-        .retro-btn { 
-            padding: 10px 18px; 
-            background: #008833; 
-            color: #fff; 
-            border: 1px solid #00FF66; 
-            border-radius: 4px; 
-            cursor: pointer; 
-            font-weight: bold; 
-            font-family: monospace;
-            text-transform: uppercase;
+        .retro-btn {
+            padding: 10px 18px; background: #008833; color: #fff;
+            border: 1px solid #00FF66; border-radius: 4px; cursor: pointer;
+            font-weight: bold; font-family: monospace; text-transform: uppercase;
         }
         .retro-btn:hover { background: #00aa44; box-shadow: 0 0 8px rgba(0,255,102,0.4); }
-        
         #mic-btn { background: #004d26; }
         #mic-btn.recording { background: #b71c1c; border-color: #FF3B30; box-shadow: 0 0 10px rgba(255,59,48,0.6); }
 
-        /* Panneau de supervision des services */
         #nodes-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-            gap: 12px;
-            margin-bottom: 20px;
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+            gap: 12px; margin-bottom: 20px;
         }
         .node-card {
-            background: #0f0f0f;
-            border: 1px solid #1f4d2e;
-            border-radius: 5px;
-            padding: 12px;
-            box-shadow: inset 0 0 8px rgba(0,255,102,0.05);
+            background: #0f0f0f; border: 1px solid #1f4d2e; border-radius: 5px;
+            padding: 12px; box-shadow: inset 0 0 8px rgba(0,255,102,0.05);
         }
-        .node-card.offline {
-            border-color: #333;
-            opacity: 0.6;
-        }
+        .node-card.offline { border-color: #333; opacity: 0.6; }
         .node-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            color: #64B5F6;
-            font-weight: bold;
-            border-bottom: 1px solid #1a1a1a;
-            padding-bottom: 6px;
-            margin-bottom: 8px;
-            font-size: 14px;
+            display: flex; justify-content: space-between; align-items: center;
+            color: #64B5F6; font-weight: bold; border-bottom: 1px solid #1a1a1a;
+            padding-bottom: 6px; margin-bottom: 8px; font-size: 14px;
         }
         .service-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 5px 6px;
-            margin-bottom: 5px;
-            background: #050505;
-            border: 1px solid #1a1a1a;
-            border-radius: 3px;
-            font-size: 13px;
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 5px 6px; margin-bottom: 5px; background: #050505;
+            border: 1px solid #1a1a1a; border-radius: 3px; font-size: 13px;
         }
         .srv-actions button {
-            background: #111;
-            color: #39FF14;
-            border: 1px solid #2e7d32;
-            border-radius: 3px;
-            cursor: pointer;
-            padding: 3px 7px;
-            margin-left: 3px;
-            font-size: 12px;
+            background: #111; color: #39FF14; border: 1px solid #2e7d32;
+            border-radius: 3px; cursor: pointer; padding: 3px 7px; margin-left: 3px; font-size: 12px;
         }
-        .srv-actions button:hover {
-            background: #008833;
-            color: #fff;
-        }
+        .srv-actions button:hover { background: #008833; color: #fff; }
 
-        /* Console d'affichage des messages */
-        #messages { 
-            background: #050505; 
-            border: 1px solid #333; 
-            padding: 15px; 
-            height: 380px; 
-            overflow-y: scroll; 
-            font-family: monospace; 
-            border-radius: 5px; 
-            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+        #messages {
+            background: #050505; border: 1px solid #333; padding: 15px;
+            height: 440px; overflow-y: scroll; font-family: monospace;
+            border-radius: 5px; box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
         }
-        
-        /* Ajustement des scrollbars pour l'immersion */
         #messages::-webkit-scrollbar { width: 8px; }
         #messages::-webkit-scrollbar-track { background: #050505; }
         #messages::-webkit-scrollbar-thumb { background: #111; border: 1px solid #333; }
 
-        /* Format des logs */
-        .msg { margin-bottom: 8px; border-bottom: 1px solid #111; padding-bottom: 6px; font-size: 13px; line-height: 1.4; }
+        .msg { margin-bottom: 10px; border-bottom: 1px solid #141414; padding-bottom: 8px; font-size: 13px; line-height: 1.5; }
         .timestamp { color: #666; }
         .topic { color: #64B5F6; font-weight: bold; }
         .payload { color: #a5d6a7; }
+
+        /* Bloc réponse unifié et rendu de code progressif */
+        .stream-body {
+            margin-top: 6px;
+            color: #c8e6c9;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .code-wrapper {
+            background: #0d1117;
+            border: 1px solid #1f4d2e;
+            border-radius: 5px;
+            margin: 10px 0;
+            overflow: hidden;
+        }
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #141b24;
+            padding: 5px 10px;
+            font-size: 11px;
+            color: #64B5F6;
+            border-bottom: 1px solid #1f4d2e;
+        }
+        .copy-btn {
+            background: #004d26;
+            color: #00FF66;
+            border: 1px solid #00FF66;
+            border-radius: 3px;
+            padding: 2px 8px;
+            font-size: 11px;
+            font-family: monospace;
+            cursor: pointer;
+        }
+        .copy-btn:hover { background: #008833; color: #fff; }
+        .code-wrapper pre {
+            margin: 0;
+            padding: 12px;
+            overflow-x: auto;
+            color: #39FF14;
+            font-size: 13px;
+            line-height: 1.45;
+            white-space: pre;
+        }
     </style>
 </head>
 <body>
 
     <h1>🌐 Natacha - Dashboard MQTT Local</h1>
     <div id="status" class="disconnected">État : Connexion en cours...</div>
-    
-    <!-- Zone de saisie + Micro mobile -->
+
     <div id="input-container">
         <input type="text" id="question-input" placeholder="Posez une question à Natacha (ex: Natacha, racontes-moi une blague)..." onkeypress="checkEnter(event)">
         <button id="mic-btn" class="retro-btn" onclick="toggleDictee()" title="Dictée vocale (Mobile/PC)">🎙️ Dicter</button>
         <button id="send-btn" class="retro-btn" onclick="sendQuestion()">Envoyer</button>
     </div>
 
-    <!-- Supervision des services du cluster -->
     <h3>🖥️ Supervision & Contrôle du Cluster :</h3>
     <div id="nodes-grid">
         <div class="node-card offline">
@@ -160,34 +145,30 @@
         let nodesState = {};
         let recognition = null;
         let isRecording = false;
+        let activeStreams = {}; // { stream_id: { text: "", bodyEl: HTMLElement } }
+        let hasActiveStream = false;
 
         function base64ToBlob(base64, mime) {
             const byteCharacters = atob(base64);
             const byteArrays = [];
             const sliceSize = 512;
-
             for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
                 const slice = byteCharacters.slice(offset, offset + sliceSize);
                 const byteNumbers = new Array(slice.length);
                 for (let i = 0; i < slice.length; i++) {
                     byteNumbers[i] = slice.charCodeAt(i);
                 }
-                const byteArray = new Uint8Array(byteNumbers);
-                byteArrays.push(byteArray);
+                byteArrays.push(new Uint8Array(byteNumbers));
             }
-
             return new Blob(byteArrays, { type: mime });
         }
 
         function processAudioQueue() {
             if (isPlaying || audioQueue.length === 0) return;
-
             isPlaying = true;
             const base64Data = audioQueue.shift();
-
             const blob = base64ToBlob(base64Data, 'audio/wav');
             const audioUrl = URL.createObjectURL(blob);
-            
             const audio = new Audio(audioUrl);
             audio.preload = "auto";
 
@@ -196,14 +177,12 @@
                 URL.revokeObjectURL(audioUrl);
                 processAudioQueue();
             };
-
             audio.onerror = function(err) {
                 console.error("Erreur lecture audio :", err);
                 isPlaying = false;
                 URL.revokeObjectURL(audioUrl);
                 processAudioQueue();
             };
-
             setTimeout(() => {
                 audio.play().catch(err => {
                     console.warn("⚠️ Autoplay bloqué :", err);
@@ -216,6 +195,73 @@
         function playBase64Audio(base64Data) {
             audioQueue.push(base64Data);
             processAudioQueue();
+        }
+
+        /* --- RENDU PROGRESSIF TEXTE + BLOCS DE CODE UNIFIÉS --- */
+        function copyCodeBlock(btn) {
+            const codeEl = btn.closest(".code-wrapper").querySelector("code");
+            navigator.clipboard.writeText(codeEl.innerText).then(() => {
+                const old = btn.innerText;
+                btn.innerText = "✅ Copié";
+                setTimeout(() => btn.innerText = old, 1500);
+            });
+        }
+
+        function formatStreamingContent(rawText) {
+            const parts = rawText.split("```");
+            let html = "";
+            for (let i = 0; i < parts.length; i++) {
+                if (i % 2 === 0) {
+                    const txt = parts[i].trim();
+                    if (txt) {
+                        html += `<div>${escapeHtml(txt)}</div>`;
+                    }
+                } else {
+                    let block = parts[i];
+                    let lang = "code";
+                    const firstNewline = block.indexOf("\n");
+                    if (firstNewline !== -1) {
+                        const possibleLang = block.slice(0, firstNewline).trim();
+                        if (possibleLang && /^[a-zA-Z0-9_+-]+$/.test(possibleLang)) {
+                            lang = possibleLang;
+                            block = block.slice(firstNewline + 1);
+                        }
+                    }
+                    html += `
+                        <div class="code-wrapper">
+                            <div class="code-header">
+                                <span>💻 ${escapeHtml(lang.toUpperCase())}</span>
+                                <button class="copy-btn" onclick="copyCodeBlock(this)">📋 Copier</button>
+                            </div>
+                            <pre><code>${escapeHtml(block.replace(/\n$/, ""))}</code></pre>
+                        </div>`;
+                }
+            }
+            return html;
+        }
+
+        function handleStreamPacket(data) {
+            const container = document.getElementById("messages");
+            const id = data.id;
+            if (!id) return;
+
+            if (!activeStreams[id]) {
+                const time = new Date().toLocaleTimeString();
+                const msgDiv = document.createElement("div");
+                msgDiv.className = "msg";
+                msgDiv.innerHTML = `<span class="timestamp">[${time}]</span> <span class="topic">natacha/reponse</span> : <div class="stream-body"></div>`;
+                container.appendChild(msgDiv);
+                activeStreams[id] = {
+                    text: "",
+                    bodyEl: msgDiv.querySelector(".stream-body")
+                };
+            }
+
+            if (data.chunk) {
+                activeStreams[id].text += data.chunk;
+                activeStreams[id].bodyEl.innerHTML = formatStreamingContent(activeStreams[id].text);
+                container.scrollTop = container.scrollHeight;
+            }
         }
 
         /* --- GESTION DES SERVICES DU CLUSTER --- */
@@ -245,7 +291,7 @@
                     servicesHtml = `<div style="font-size:12px; color:#FF3B30;">⚫ Nœud hors ligne</div>`;
                 } else {
                     for (const [srv, etat] of Object.entries(data.services)) {
-                        let dotColor = "#FF9800"; // inactive / activating
+                        let dotColor = "#FF9800";
                         if (etat === "active") dotColor = "#00FF66";
                         else if (etat === "failed") dotColor = "#FF3B30";
 
@@ -291,12 +337,10 @@
                 document.getElementById("question-input").value = transcript;
                 sendQuestion();
             };
-
             recognition.onerror = function(event) {
                 console.error("Erreur reconnaissance vocale :", event.error);
                 stopMicUI();
             };
-
             recognition.onend = function() {
                 stopMicUI();
             };
@@ -346,7 +390,6 @@
                 let topic = message.destinationName;
                 let payloadStr = message.payloadString;
 
-                // Interception de la télémétrie des services (sans saturer le flux texte)
                 if (topic.startsWith("natacha/systeme/") && topic.endsWith("/status")) {
                     try {
                         const statusData = JSON.parse(payloadStr);
@@ -357,6 +400,23 @@
                     } catch (e) {
                         console.error("Erreur JSON statut nœud :", e);
                     }
+                    return;
+                }
+
+                // Flux progressif unifié (remplace l'affichage haché de natacha/reponse)
+                if (topic === "natacha/dashboard/stream") {
+                    try {
+                        const streamData = JSON.parse(payloadStr);
+                        hasActiveStream = true;
+                        handleStreamPacket(streamData);
+                    } catch (e) {
+                        console.error("Erreur JSON stream :", e);
+                    }
+                    return;
+                }
+
+                // Éviter les doublons dans le Dashboard quand le stream unifié est actif
+                if (topic === "natacha/reponse" && hasActiveStream) {
                     return;
                 }
 
@@ -375,8 +435,10 @@
                     }
                 }
 
-                let html = `<div class="msg"><span class="timestamp">[${time}]</span> <span class="topic">${topic}</span> : <span class="payload">${escapeHtml(payloadStr)}</span></div>`;
-                container.innerHTML += html;
+                const msgDiv = document.createElement("div");
+                msgDiv.className = "msg";
+                msgDiv.innerHTML = `<span class="timestamp">[${time}]</span> <span class="topic">${escapeHtml(topic)}</span> : <span class="payload">${escapeHtml(payloadStr)}</span>`;
+                container.appendChild(msgDiv);
                 container.scrollTop = container.scrollHeight;
             };
 
@@ -402,12 +464,12 @@
         function sendQuestion() {
             let input = document.getElementById("question-input");
             let text = input.value.trim();
-            
+
             if (text !== "" && client && client.isConnected()) {
+                hasActiveStream = false; // Réinitialise pour accepter une réponse directe (ex: bypass courtoisie)
                 let message = new Paho.Message(text);
                 message.destinationName = "natacha/question";
                 client.send(message);
-                
                 input.value = "";
             } else if (!client || !client.isConnected()) {
                 alert("Erreur : Non connecté au broker MQTT !");

@@ -1,3 +1,4 @@
+import uuid
 #!/usr/bin/env python3
 #
 # Copyright 2026 Thierry VIEIL
@@ -20,9 +21,9 @@
 
 # ==============================================================================
 # PROJET : NATACHA - Assistant IA Distribué & Autonome
-# VERSION : 33.12 (Résilience llama-server & Voyage Temporel Actualités)
+# VERSION : 33.13 (Résilience llama-server & Voyage Temporel Actualités)
 # AUTEUR : Thierry VIEIL
-# DATE : 03 Mai 2026
+# DATE : 05 Décembre 2026
 # ENVIRONNEMENT : Ubuntu / Python 3 (Cerveau Central)
 # MATÉRIEL : core ultra 9 
 # ==============================================================================
@@ -42,6 +43,7 @@ import urllib.parse  # Utile pour nettoyer la question
 import html 
 from pathlib import Path
 import time
+from collections import deque
 
 OEIL_ACTIF = False
 
@@ -120,6 +122,7 @@ TOPIC_OEIL_DETECTION = "natacha/oeil_detection"
 
 # File d'attente pour les questions
 file_questions = queue.Queue(maxsize=10)
+historique_chat = deque(maxlen=20)
 
 # ==============================================================================
 # 2. INITIALISATION DES COMPOSANTS
@@ -195,8 +198,10 @@ def extraire_connaissance_wiki(question):
     # Changez le nom ici si vous utilisez une autre base Kiwix   "Livre wikipedia"
     NOM_LIVRE_KIWIX  = "wikipedia_fr_physics_maxi_2026-04"
     
-    mots = [m for m in question.lower().replace("?", "").split() if len(m) > 3]
-    mots_filtres = [m for m in mots if m not in ["natacha", "wiki", "cherche", "article", "lit"]]
+    q_propre = re.sub(r'[^\w\s]', ' ', question.lower())
+    mots = [m for m in q_propre.split() if len(m) > 2]
+    stop_words = ["natacha", "wiki", "kiwix", "cherche", "article", "lit", "lis", "stp", "sur", "moi", "peux", "dire"]
+    mots_filtres = [m for m in mots if m not in stop_words]
     recherche = " ".join(mots_filtres[-2:]) if mots_filtres else question
     
     try:
@@ -214,7 +219,6 @@ def extraire_connaissance_wiki(question):
         if not liens:
             return ""
 
-        res_article = requests.get(f"{KIWIX_URL}{liens[0]}", timeout=5)
 
         res_article = requests.get(f"{KIWIX_URL}{liens[0]}", timeout=5)
         res_article.encoding = 'utf-8'
@@ -245,98 +249,74 @@ def extraire_connaissance_wiki(question):
 # ==============================================================================
 # 4. LOGIQUE MÉTIER ET TRAITEMENT
 # ==============================================================================
-
 def traiter_question(question, client_mqtt):
     global KIWIX_OK
     print(f"\r\nInterlocuteur : {question}")
     print("  [Step 1] Début du traitement parallélisé...")
-    
+
     is_authenticated = verifier_identite(question)
-    
-    # --- 1. INITIALISATION DE TOUTES LES VARIABLES (Sécurité anti-crash) ---
+
+    # --- 1. INITIALISATION ---
     savoir_physique = ""
     souvenirs_perso = ""
     contexte_actualites = ""
     futur_wiki = None
-    
+
     q_low = question.lower()
-    
-    # --- REGLAGE v33.12ak : BYPASS DES PHRASES DE COURTOISIE ---
-    if any(mot in q_low for mot in ["merci", "merci beaucoup", "revoir", "bonne nuit"]):
+
+    # --- BYPASS DES PHRASES DE COURTOISIE ---
+    if "?" not in q_low and len(q_low.split()) <= 4 and any(mot in q_low for mot in ["merci", "revoir", "bonne nuit"]):
         reponses_merci = [
-            "De rien! C'est toujours un plaisir de t'aider.",
-            "Avec plaisir! Dis-moi si tu as besoin d'autre chose.",
+            "De rien ! C'est toujours un plaisir de t'aider.",
+            "Avec plaisir ! Dis-moi si tu as besoin d'autre chose.",
             "Pas de quoi, mon ami ! Je reste à l'écoute.",
             "À ton service ! C'est ça, la complicité."
         ]
         reponse_directe = random.choice(reponses_merci)
-        
         print("\nNa: ", end="", flush=True)
         client_mqtt.publish(TOPIC_REPONSE, reponse_directe)
         print(reponse_directe)
         print("\n\n  [Step 5] Réponse terminée (Bypass Courtoisie).\n")
-        return 
+        return
 
-    # Gestion des dates et de l'âge
+    # Gestion des dates
     now = datetime.now()
     h_str = now.strftime("%A %d %B %Y à %Hh%M")
     annee_cible = str(now.year)
     match_annee = re.search(r'\b(20[0-9]{2})\b', q_low)
-    if match_annee: annee_cible = match_annee.group(1)
+    if match_annee:
+        annee_cible = match_annee.group(1)
 
-    # --- EXTRACTION PRÉCISE DE LA DATE ---
     date_formatee = annee_cible
     mois_map = {
         "janvier": "01", "février": "02", "mars": "03", "avril": "04", "mai": "05", "juin": "06",
         "juillet": "07", "août": "08", "septembre": "09", "octobre": "10", "novembre": "11", "décembre": "12"
     }
-    
     match_date = re.search(r'(\d{1,2})\s+(janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)', q_low)
     if match_date:
         jour = match_date.group(1).zfill(2)
         mois = mois_map.get(match_date.group(2))
         date_formatee = f"{annee_cible}-{mois}-{jour}"
 
-    anniv_passe = (now.month > 12) or (now.month == 12 and now.day >= 3)
-    age = (now.year - 1974) if anniv_passe else (now.year - 1974 - 1)
-
-    # --- 2. BRANCHEMENT DE L'ARBRE DE DÉCISION (Évite la surconsommation CPU) ---
+    # --- 2. ARBRE DE DÉCISION (Fusionné sans doublon) ---
     prenom_maitre_str = str(PRENOM_MAITRE).lower() if PRENOM_MAITRE else "thierry"
     est_le_maitre = is_authenticated or (prenom_maitre_str in q_low)
-    
-    # Filtres d'intention stricts
-    
-    # Détection des intentions
+
     mots_save = ["enregistre", "mémorise", "souviens"]
-    mots_news = ["nouvelles", "neuf", "actu", "actualité", "infos", "news", "2026", "passé"]
-    mots_cles_wiki = ["physique", "tension", "kiwix", "wiki", "recherche", "qx", "fermi", "loi", "ohm", "ampere"]
-    
-    # --- AJOUT : Détection des phrases de courtoisie (Passe-Bas) ---
-    est_courtoisie = any(mot in q_low for mot in ["merci", "bonjour", "salut", "ça va", "revoir", "merci beaucoup"])
-
-    veut_memoriser = any(m in q_low for m in mots_save)
-    # Si c'est juste de la courtoisie, on ne force pas la recherche d'actus ou de wiki
-    veut_chercher_news = (any(m in q_low for m in mots_news) or match_annee is not None) and not est_courtoisie
-    veut_wiki = any(mot in q_low for mot in mots_cles_wiki) and not est_courtoisie
-    
-    mots_cles_perso = ["mon", "ma", "mes", "moi", "père", "maman", "frère", "famille", "indicatif", "métier", "boulot", "travail"]
-    est_question_perso = any(mot in q_low for mot in mots_cles_perso) or prenom_maitre_str in q_low
-    
-    est_courtoisie = any(mot in q_low for mot in ["bonjour", "salut", "ça va", "allo", "wesh"])
-    
     mots_news = ["nouvelles", "neuf", "actu", "actualité", "infos", "news", "journal", "flash"]
-    # On n'active l'actu que si on la demande explicitement, et pas sur une simple date historique (ex: Nice 2016)
-    veut_memoriser = any(m in q_low for m in mots_save)
-    veut_chercher_news = any(m in q_low for m in mots_news) or ("aujourd'hui" in q_low and not est_courtoisie)
-    
     mots_cles_wiki = ["physique", "tension", "kiwix", "wiki", "recherche", "qx", "fermi", "loi", "ohm", "ampere"]
-    veut_wiki = any(mot in q_low for mot in mots_cles_wiki) and not est_courtoisie
+    mots_cles_perso = ["mon", "ma", "mes", "moi", "père", "maman", "frère", "famille", "indicatif", "métier", "boulot", "travail", "né", "née", "naissance", "anniversaire"]
 
-    # --- 3. EXÉCUTION DES TÂCHES PARALLÈLES FILTRÉES ---
+    est_salutation = any(mot in q_low for mot in ["bonjour", "salut", "ça va", "allo", "wesh"])
+    veut_memoriser = any(m in q_low for m in mots_save)
+    veut_chercher_news = (any(m in q_low for m in mots_news) or ("aujourd'hui" in q_low)) and not est_salutation
+    veut_wiki = any(mot in q_low for mot in mots_cles_wiki) and not est_salutation
+    est_question_perso = any(mot in q_low for mot in mots_cles_perso) or (prenom_maitre_str in q_low)
+
+    # --- 3. EXÉCUTION DES TÂCHES PARALLÈLES ---
     with ThreadPoolExecutor(max_workers=2) as executor:
-        # On ne calcule l'embedding pour ChromaDB QUE si c'est nécessaire (Perso ou Actu)
         futur_souvenirs = executor.submit(emb_fn, [question]) if (est_question_perso or veut_chercher_news) else None
-        
+
         if KIWIX_OK and veut_wiki:
             print(f"  [Step 3] Lancement Kiwix pour : {question}")
             futur_wiki = executor.submit(extraire_connaissance_wiki, question)
@@ -358,20 +338,20 @@ def traiter_question(question, client_mqtt):
                 print(f"⚠️ Erreur Kiwix : {e}")
 
     # --- 4. INTERROGATION SÉLECTIVE DE CHROMADB ---
-    # Recherche PERSO
-    if q_vec is not None and est_le_maitre and est_question_perso:
+    if q_vec is not None and est_question_perso:
         try:
             res_rel = coll_rel.query(query_embeddings=[q_vec], n_results=5)
             if res_rel['documents'] and res_rel['documents'][0]:
                 souvenirs_perso = "\n".join([str(d) for d in res_rel['documents'][0] if d])
-            
-            # Scan brut textuel ciblé pour la famille
-            mots_famille = ["frère", "frere", "mère", "mere", "père", "pere", "maman", "papa", "famille", "parents"]
-            if any(f in q_low for f in mots_famille) or prenom_maitre_str in q_low:
+
+            mots_famille = ["frère", "frere", "mère", "mere", "père", "pere", "maman", "papa", "famille", "parents", "né", "née", "naissance", "anniversaire"]
+            annees_question = re.findall(r'\b(19[0-9]{2}|20[0-9]{2})\b', q_low)
+            if any(f in q_low for f in mots_famille) or prenom_maitre_str in q_low or annees_question:
                 toutes_les_news_rel = coll_rel.get()
+                mots_cibles = mots_famille + ["laurent", "claudine", "aimé", prenom_maitre_str, INDICATIF_MAITRE.lower()] + annees_question
                 secours_famille = [
                     str(doc) for doc in toutes_les_news_rel['documents']
-                    if doc and any(mot in str(doc).lower() for mot in mots_famille + ["laurent", "claudine", "aimé", prenom_maitre_str, INDICATIF_MAITRE])
+                    if doc and any(mot in str(doc).lower() for mot in mots_cibles)
                 ]
                 if secours_famille:
                     liste_finale = list(set((souvenirs_perso.split("\n") if souvenirs_perso else []) + secours_famille))
@@ -379,138 +359,173 @@ def traiter_question(question, client_mqtt):
                     print(f"  [OK] {len(secours_famille)} souvenirs personnels sécurisés.")
         except Exception as e:
             print(f"⚠️ Erreur Récupération Chroma Perso : {e}")
-            
-    # Recherche ACTUALITÉS
+
     if q_vec is not None and veut_chercher_news:
         try:
             res_exp = coll_exp.query(query_embeddings=[q_vec], n_results=50, where_document={"$contains": f"ACTU {date_formatee}"})
             brutes = [str(doc) for doc in res_exp['documents'][0] if doc] if res_exp['documents'] else []
-            
-            if not brutes: # Scan brut de secours
+
+            if not brutes:
                 toutes_les_news = coll_exp.get()
                 brutes = [str(doc) for doc in toutes_les_news['documents'] if doc and date_formatee in str(doc)]
-            
+
             actualites_filtrees = []
             for doc in brutes[:5]:
                 txt_propre = html.unescape(doc).replace("«", '"').replace("»", '"').replace("’", "'").replace("&#160;", " ")
                 actualites_filtrees.append(txt_propre)
-                
+
             contexte_actualites = "\n".join(actualites_filtrees)
             if actualites_filtrees:
                 print(f"  [OK] {len(actualites_filtrees)} news prêtes pour le {date_formatee}.")
         except Exception as e:
             print(f"⚠️ Erreur Récupération Actus : {e}")
 
-    # --- 5. CONFIGURATION DU STYLE ET DU PROMPT ---
-    intro = obtenir_intro_naturelle()
+    # --- 5. CONFIGURATION DU STYLE ET DU PROMPT (Compatible Mistral-Nemo) ---
+    intro = ""
     veut_detail = any(mot in q_low for mot in ["lit", "lis", "détaille", "explique", "wiki", "recherche", "trouve"])
-    # Correction : "données de référence" à la place de "livre"
     consigne_longueur = "Développe largement ta réponse en citant les détails des données de référence." if veut_detail else "Sois concise et naturelle."
 
     if est_le_maitre:
         role_instruction = (
-            f"STATUT : MAÎTRE RECONNU. Tu parles à ton créateur {PRENOM_MAITRE} {NOM_MAITRE} ({INDICATIF_MAITRE}). "
+            f"STATUT : MAÎTRE RECONNU. Tu parles à ton créateur {PRENOM_MAITRE} {NOM_MAITRE} ({INDICATIF_MAITRE}). Ne salue l'utilisateur qu'au tout premier message de la session, jamais dans les réponses suivantes"
             "Tu as l'interdiction absolue de le vouvoyer. Tutoie-le, sois très complice, amicale et directe."
         )
     else:
         role_instruction = "Tu parles à un utilisateur. Tutoie-le obligatoirement. Sois décontractée."
 
-    # Assemblage des blocs de contexte
     bloc_contexte = ""
     if contexte_actualites:
         bloc_contexte += f"### ACTUALITÉS DU JOUR :\n{contexte_actualites}\n--------------------------\n"
-        
+        intro = obtenir_intro_naturelle()
+
     if savoir_physique:
         bloc_contexte += f"### DONNÉES DE RÉFÉRENCE (KIWIX) :\n{savoir_physique}\n--------------------------\n"
-        
-    if souvenirs_perso and est_le_maitre and est_question_perso:
+        intro = obtenir_intro_naturelle()
+    elif veut_wiki:
+        bloc_contexte += "NOTE KIWIX : Aucun article correspondant n'a été trouvé dans l'encyclopédie locale. Dis simplement que tu n'as pas trouvé cette page dans Kiwix, sans inventer.\n"
+
+    if souvenirs_perso and est_question_perso:
         bloc_contexte += f"### SOUVENIRS PERSONNELS (CHROMA) :\n{souvenirs_perso}\n--------------------------\n"
         bloc_contexte += "NOTE TECHNIQUE : ChromaDB est ta base de mémoire sémantique contenant les SEULS faits réels sur l'utilisateur.\n"
         bloc_contexte += "- RECHERCHE OBLIGATOIRE : Pour les questions sur la famille, les parents ou les proches de l'utilisateur, utilise UNIQUEMENT les informations écrites dans 'SOUVENIRS PERSONNELS'.\n"
         bloc_contexte += "- ANTI-HALLUCINATION (Périmètre Personnel uniquement) : Si une question porte explicitement sur la vie privée, les préférences, le passé ou les données personnelles de l'utilisateur, et que l'information ou le détail exact n'est pas écrit dans les SOUVENIRS PERSONNELS, réponds STRICTEMENT : \"Je ne m'en souviens pas, peux-tu me le rappeler ?\".\n"
         bloc_contexte += "- PERTINENCE DES SOUVENIRS : N'évoque les informations des 'SOUVENIRS PERSONNELS' que si elles ont un rapport direct avec la question de l'interlocuteur.\n"
-        intro = "" 
-    
+        intro = ""
+
     bloc_visuel = ""
     if OEIL_ACTIF:
-        statut_visuel = f"{PRENOM_MAITRE}  est devant son établi, il porte un vêtement {oeil_veste} et semble {oeil_emotion}." if oeil_statut == "present" else f"{PRENOM_MAITRE}  est absent de son établi."
-        bloc_visuel = f"ÉTAT VISUEL : {statut_visuel}\n"      
+        statut_visuel = f"{PRENOM_MAITRE} est devant son établi, il porte un vêtement {oeil_veste} et semble {oeil_emotion}." if oeil_statut == "present" else f"{PRENOM_MAITRE} est absent de son établi."
+        bloc_visuel = f"ÉTAT VISUEL : {statut_visuel}\n"
 
-    # Construction finale épurée
     prompt = (
-        f"SYSTEME : Tu es Natacha, assistante IA experte et complice. Nous sommes le {h_str}.\n"
+        f"Tu es Natacha, assistante IA experte et complice. Nous sommes le {h_str}.\n"
         f"{bloc_visuel}"
         f"{bloc_contexte}"
         f"- {role_instruction}\n"
         "Pour toutes les questions sur les sciences, les techniques, la culture, ou de discussions générales, réponds normalement en utilisant tes connaissances globales.\n"
-        f"- Conduite : Parle comme une amie. Reste TRÈS naturelle. {consigne_longueur}\n\n"
+        f"- Conduite : Parle comme une amie. Reste TRÈS naturelle. {consigne_longueur}\n"
     )
-    
-    if intro:
-        prompt += f"Commence directement ta réponse par : {intro}\n\n"
-    else:
-        prompt += "Réponds directement à la question de manière brève, chaleureuse et amicale.\n\n"
-        
-    # Le secret : un saut de ligne franc et le nom du locuteur pour fixer le rôle
-    prompt += "\n###\n"
-    prompt += "RÉPONSE DE NATACHA :\n"
-    prompt += "Natacha : "
 
+    if intro:
+        prompt += f"Commence directement ta réponse par : {intro}\n"
+    else:
+        prompt += "Réponds directement à la question de manière brève, chaleureuse et amicale, sans préfixe ni signature.\n"
 
     try:
-        print("\r\n\r\nPrompt :\r\n"  + prompt + "\r\n")
+        print("\r\n\r\nPrompt :\r\n" + prompt + "\r\n")
         print("  [Step 4] Envoi au LLM...")
-        #payload = {"messages": [{"role":"system","content":prompt},{"role":"user","content":question}], "stream": True, "temperature": 0.2}
-        
+
+        messages_llm = [{"role": "system", "content": prompt}]
+        messages_llm.extend(list(historique_chat))
+        messages_llm.append({"role": "user", "content": question})
+
         payload = {
-            "messages": [
-                {"role": "system", "content": prompt},
-                {"role": "user", "content": question}
-            ], 
-            "stream": True, 
-           "temperature": 0.1,
-           "stop": [
-                "<|end|>", 
-                "<|user|>", 
-                "RÉPONSE DE NATACHA:", 
-                "Interlocuteur:", 
+            "messages": messages_llm,
+            "stream": True,
+            "temperature": 0.3,
+            "stop": [
+                "</s>",
+                "[INST]",
+                "[/INST]",
+                "Interlocuteur:",
                 "SYSTEME:",
-                PRENOM_MAITRE+":"
-           ]
+                PRENOM_MAITRE + ":"
+            ]
         }
-        
+
         print("\nNa: ", end="", flush=True)
         reponse_full, phrase_buf = "", ""
+        stream_id = uuid.uuid4().hex[:12]
+        dans_bloc_code = False
+        code_annonce = False
 
-        #with requests.post(URL_SERVEUR, json=payload, stream=True, timeout=15) as r:
         with requests.post(URL_SERVEUR, json=payload, stream=True, timeout=60) as r:
             for line in r.iter_lines():
                 if line:
                     line_str = line.decode('utf-8').replace("data: ", "").strip()
-                    if line_str == "[DONE]": break
+                    if line_str == "[DONE]":
+                        break
                     try:
                         token = json.loads(line_str)['choices'][0]['delta'].get('content', '')
                         if token:
-                            # --- FILTRE ANTI-DIÈSE EN TEMPS RÉEL ---
-                            token = token.replace("#", "") 
-                            # ---------------------------------------
-                            
                             reponse_full += token
-                            phrase_buf += token
-                            if any(p in token for p in [".", "!", "?", "\n"]):
-                                phrase_propre = phrase_buf.strip()
-                                if phrase_propre: # Sécurité : on n'envoie pas une phrase vide
-                                    client_mqtt.publish(TOPIC_REPONSE, phrase_propre)
-                                    print(phrase_propre, end=" ", flush=True)
-                                phrase_buf = ""
-                    except: continue
-        
-        print("\n\n  [Step 5] Réponse terminée.\n")
+                            print(token, end="", flush=True)
 
+                            # 1. Diffusion fluide et intacte vers le Dashboard
+                            client_mqtt.publish("natacha/dashboard/stream", json.dumps({
+                                "id": stream_id,
+                                "chunk": token,
+                                "done": False
+                            }))
+
+                            # 2. Filtrage des blocs ``` pour la synthèse vocale (XTTS)
+                            phrase_buf += token
+                            while "```" in phrase_buf:
+                                avant, apres = phrase_buf.split("```", 1)
+                                if not dans_bloc_code:
+                                    texte_vocal = avant.replace("#", "").strip()
+                                    if texte_vocal:
+                                        client_mqtt.publish(TOPIC_REPONSE, texte_vocal)
+                                    if not code_annonce:
+                                        client_mqtt.publish(TOPIC_REPONSE, "Je t'affiche le code directement sur ton tableau de bord.")
+                                        code_annonce = True
+                                    dans_bloc_code = True
+                                else:
+                                    dans_bloc_code = False
+                                phrase_buf = apres
+
+                            if not dans_bloc_code and any(p in token for p in [".", "!", "?", "\n"]):
+                                if "`" not in phrase_buf:
+                                    phrase_propre = phrase_buf.replace("#", "").strip()
+                                    if phrase_propre:
+                                        client_mqtt.publish(TOPIC_REPONSE, phrase_propre)
+                                    phrase_buf = ""
+                    except Exception:
+                        continue
+
+        # Vider le reliquat vocal hors bloc de code et clôturer le stream Dashboard
+        reliquat = phrase_buf.replace("`", "").replace("#", "").strip()
+        if reliquat and not dans_bloc_code:
+            client_mqtt.publish(TOPIC_REPONSE, reliquat)
+
+        client_mqtt.publish("natacha/dashboard/stream", json.dumps({
+            "id": stream_id,
+            "chunk": "",
+            "done": True
+        }))
+
+        print("\n\n  [Step 5] Réponse terminée.\n")
+        
+        # Mémoriser cet échange dans l'historique glissant
+        if reponse_full.strip():
+            historique_chat.append({"role": "user", "content": question})
+            historique_chat.append({"role": "assistant", "content": reponse_full.strip()})
+            
         # Sauvegarde en mémoire si demandé
         if veut_memoriser:
             info = question
-            for t in mots_save: info = re.compile(re.escape(t), re.IGNORECASE).sub("", info).strip()
+            for t in mots_save:
+                info = re.compile(re.escape(t), re.IGNORECASE).sub("", info).strip()
             if len(info) > 3:
                 coll_rel.add(documents=[info], ids=[f"rel_{int(time.time())}"])
                 print(f"💾 Info mémorisée : {info}")
@@ -627,5 +642,5 @@ if not connecte:
     exit(1)
 
 threading.Thread(target=worker_natacha, daemon=True).start()
-print(f"🚀 Natacha v33.12au en ligne. (DB: {CHROMA_DIR})")
+print(f"🚀 Natacha v33.13 en ligne. (DB: {CHROMA_DIR})")
 client.loop_forever()

@@ -12,12 +12,12 @@ fi
 
 # --- REDÉMARRAGE DU BRIDGE ---
 # On utilise le nom complet pour être sûr de ne viser QUE lui
-PID_BRIDGE=$(pgrep -f "bridge_openhermes_33_12.py")
+PID_BRIDGE=$(pgrep -f "bridge_cerveau.py")
 if [ -n "$PID_BRIDGE" ]; then
     echo "Arrêt du bridge (PID: $PID_BRIDGE)..."
     kill $PID_BRIDGE
 else
-    echo "bridge_openhermes_33_12.py non trouvé."
+    echo "bridge_cerveau.py non trouvé."
 fi
 
 echo "Redémarrage terminé. Systemd va reprendre la main."
