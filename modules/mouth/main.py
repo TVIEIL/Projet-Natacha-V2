@@ -212,16 +212,21 @@ def on_message(client, userdata, msg):
         filepath = os.path.join(Config.DATA_IN_DIR, filename)
         
         clean_text = sanitize_text_for_tts(payload)
-        
-        tts.tts_to_file(
-            text=clean_text,
-            file_path=filepath,
-            speaker_wav=Config.SPEAKER_WAV,
-            language="fr"
-        )
+        if not clean_text or not re.search(r"[a-zA-Z0-9À-ÿ]", clean_text):
+            print(f"⏭️ Segment ignoré (aucun texte prononçable) : {payload!r}")
+            return
 
-        remove_pop(filepath)
-        audio_queue.put(filepath)
+        try:
+            tts.tts_to_file(
+                text=clean_text,
+                file_path=filepath,
+                speaker_wav=Config.SPEAKER_WAV,
+                language="fr"
+            )
+            remove_pop(filepath)
+            audio_queue.put(filepath)
+        except Exception as e:
+            print(f"⚠️ Erreur synthèse XTTS ignorée sur {clean_text!r} : {e}")
 
 
 # 1. Initialisation XTTS
