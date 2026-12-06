@@ -17,7 +17,6 @@ SERVICES_PAR_NOEUD = {
     ],
     "oreille-natacha": [
         ("oreille_natacha.service", True),
-        ("natacha-brain.service", True),
     ],
     "bouche-natacha": [
         ("natachamouth.service", False),
