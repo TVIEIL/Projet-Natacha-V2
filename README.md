@@ -203,7 +203,7 @@ cmake --build . --config Release
 ```bash
 mkdir -p ~/modeles_natacha
 cd ~/modeles_natacha
-wget https://huggingface.co/TheBloke/OpenHermes-2.5-Mistral-7B-GGUF/resolve/main/openhermes-2.5-mistral-7b.Q4_K_M.gguf
+wget https://huggingface.co/bartowski/Mistral-Nemo-Instruct-2407-GGUF/resolve/main/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf
 ```
 
 3. **Environnement Python du Cerveau :**
@@ -226,17 +226,22 @@ After=network.target
 LimitMEMLOCK=infinity
 WorkingDirectory=%h/llama.cpp
 ExecStart=%h/llama.cpp/build/bin/llama-server \
-    -m %h/modeles_natacha/openhermes-2.5-mistral-7b.Q4_K_M.gguf \
-    --ctx-size 2048 \
-    --threads 12 \
+    -m %h/modeles_natacha/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf \
+    --ctx-size 8192 \
+    --parallel 1 \
+    --threads 6 \
+    --threads-batch 16 \
     --flash-attn on \
+    --cache-type-k q8_0 \
+    --cache-type-v q8_0 \
+    --cache-reuse 256 \
     --mlock \
     --host 127.0.0.1 \
     --port 8000
 Restart=always
 RestartSec=10
-MemoryMax=16G
-MemoryHigh=15G
+MemoryMax=24.0G
+MemoryHigh=20.0G
 
 [Install]
 WantedBy=default.target
