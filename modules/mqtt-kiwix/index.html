@@ -31,6 +31,38 @@
         #mic-btn { background: #004d26; }
         #mic-btn.recording { background: #b71c1c; border-color: #FF3B30; box-shadow: 0 0 10px rgba(255,59,48,0.6); }
 
+        .cluster-header {
+            display: flex; justify-content: space-between; align-items: center;
+            flex-wrap: wrap; gap: 10px;
+            background: #0f0f0f; border: 1px solid #1f4d2e; border-radius: 5px;
+            padding: 10px 14px; margin-top: 20px; margin-bottom: 12px;
+            cursor: pointer; user-select: none;
+        }
+        .cluster-header:hover { border-color: #00FF66; }
+        .cluster-title {
+            color: #81C784; font-weight: bold; font-size: 16px;
+            display: flex; align-items: center; gap: 10px;
+        }
+        #cluster-online-badge {
+            font-size: 12px; color: #00FF66; background: #002b11;
+            border: 1px solid #1f4d2e; padding: 2px 8px; border-radius: 3px;
+        }
+        .cluster-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .ctrl-btn {
+            padding: 6px 12px; border-radius: 4px; cursor: pointer;
+            font-family: monospace; font-weight: bold; font-size: 12px; text-transform: uppercase;
+        }
+        .ctrl-ansible { background: #003319; color: #00FF66; border: 1px solid #00FF66; }
+        .ctrl-ansible:hover:not(:disabled) { background: #006633; color: #fff; }
+        .ctrl-ansible:disabled { opacity: 0.55; cursor: wait; }
+        .ctrl-shutdown { background: #330000; color: #FF3B30; border: 1px solid #FF3B30; }
+        .ctrl-shutdown:hover { background: #7f0000; color: #fff; box-shadow: 0 0 8px rgba(255,59,48,0.4); }
+        .ctrl-toggle {
+            background: #111; color: #00FF66; border: 1px solid #00FF66;
+            width: 30px; height: 28px; font-size: 16px; line-height: 1; padding: 0;
+        }
+        .ctrl-toggle:hover { background: #008833; color: #fff; }
+
         #nodes-grid {
             display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
             gap: 12px; margin-bottom: 20px;
@@ -70,50 +102,43 @@
         .topic { color: #64B5F6; font-weight: bold; }
         .payload { color: #a5d6a7; }
 
-        /* Bloc réponse unifié et rendu de code progressif */
-        .stream-body {
-            margin-top: 6px;
-            color: #c8e6c9;
-            white-space: pre-wrap;
-            word-break: break-word;
-        }
-        .code-wrapper {
-            background: #0d1117;
-            border: 1px solid #1f4d2e;
-            border-radius: 5px;
-            margin: 10px 0;
-            overflow: hidden;
-        }
+        .stream-body { margin-top: 6px; color: #c8e6c9; white-space: pre-wrap; word-break: break-word; }
+        .code-wrapper { background: #0d1117; border: 1px solid #1f4d2e; border-radius: 5px; margin: 10px 0; overflow: hidden; }
         .code-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: #141b24;
-            padding: 5px 10px;
-            font-size: 11px;
-            color: #64B5F6;
-            border-bottom: 1px solid #1f4d2e;
+            display: flex; justify-content: space-between; align-items: center;
+            background: #141b24; padding: 5px 10px; font-size: 11px; color: #64B5F6; border-bottom: 1px solid #1f4d2e;
         }
         .copy-btn {
-            background: #004d26;
-            color: #00FF66;
-            border: 1px solid #00FF66;
-            border-radius: 3px;
-            padding: 2px 8px;
-            font-size: 11px;
-            font-family: monospace;
-            cursor: pointer;
+            background: #004d26; color: #00FF66; border: 1px solid #00FF66;
+            border-radius: 3px; padding: 2px 8px; font-size: 11px; font-family: monospace; cursor: pointer;
         }
         .copy-btn:hover { background: #008833; color: #fff; }
-        .code-wrapper pre {
-            margin: 0;
-            padding: 12px;
-            overflow-x: auto;
-            color: #39FF14;
-            font-size: 13px;
-            line-height: 1.45;
-            white-space: pre;
+        .code-wrapper pre { margin: 0; padding: 12px; overflow-x: auto; color: #39FF14; font-size: 13px; line-height: 1.45; white-space: pre; }
+
+        .modal-backdrop {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0, 0, 0, 0.85); z-index: 9999;
+            align-items: center; justify-content: center;
         }
+        .modal-box {
+            background: #0a0f0a; border: 2px solid #FF3B30; border-radius: 6px;
+            padding: 22px; max-width: 450px; width: 90%;
+            box-shadow: 0 0 25px rgba(255, 59, 48, 0.35);
+        }
+        .modal-box h3 { color: #FF3B30; margin-top: 0; }
+        .modal-box p { color: #c8e6c9; font-size: 13px; line-height: 1.5; }
+        .modal-check {
+            display: flex; align-items: center; gap: 10px;
+            margin: 16px 0; padding: 10px; background: #050505;
+            border: 1px solid #1f4d2e; border-radius: 4px;
+            cursor: pointer; font-size: 13px; color: #00FF66;
+        }
+        .modal-check input { width: 17px; height: 17px; accent-color: #00FF66; cursor: pointer; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+        .btn-cancel { background: #141414; color: #aaa; border: 1px solid #555; padding: 8px 14px; border-radius: 4px; cursor: pointer; font-family: monospace; }
+        .btn-cancel:hover { background: #222; color: #fff; }
+        .btn-confirm-stop { background: #8b0000; color: #fff; border: 1px solid #FF3B30; padding: 8px 14px; border-radius: 4px; cursor: pointer; font-family: monospace; font-weight: bold; }
+        .btn-confirm-stop:hover { background: #b71c1c; box-shadow: 0 0 10px rgba(255,59,48,0.5); }
     </style>
 </head>
 <body>
@@ -127,7 +152,18 @@
         <button id="send-btn" class="retro-btn" onclick="sendQuestion()">Envoyer</button>
     </div>
 
-    <h3>🖥️ Supervision & Contrôle du Cluster :</h3>
+    <div class="cluster-header" onclick="toggleSupervision()">
+        <div class="cluster-title">
+            <span>🖥️ Supervision & Contrôle du Cluster</span>
+            <span id="cluster-online-badge">0/4 en ligne</span>
+        </div>
+        <div class="cluster-controls" onclick="event.stopPropagation()">
+            <button id="btn-ansible" class="ctrl-btn ctrl-ansible" onclick="lancerAnsible()" title="Exécuter le playbook ansible-nodes">🔄 Ansible Update</button>
+            <button class="ctrl-btn ctrl-shutdown" onclick="ouvrirModaleArret()" title="Arrêter proprement les 4 machines du cluster">⏻ Arrêt Cluster</button>
+            <button id="btn-toggle-sup" class="ctrl-btn ctrl-toggle" onclick="toggleSupervision()" title="Réduire / Développer la supervision">-</button>
+        </div>
+    </div>
+
     <div id="nodes-grid">
         <div class="node-card offline">
             <div class="node-header"><span>En attente de télémétrie...</span></div>
@@ -138,6 +174,20 @@
     <h3>Flux des messages en direct (natacha/#) :</h3>
     <div id="messages"></div>
 
+    <div id="modal-shutdown" class="modal-backdrop" onclick="fermerModaleArret()">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <h3>⚠️ EXTINCTION COMPLÈTE DU CLUSTER</h3>
+            <p>Cette action va éteindre proprement les 4 nœuds (<code>bouche</code>, <code>oreille</code>, <code>cerveau</code> puis <code>mqtt-kiwix</code>).</p>
+            <label class="modal-check">
+                <input type="checkbox" id="chk-save-context" checked>
+                <span>💾 Sauvegarder le contexte de Natacha avant arrêt</span>
+            </label>
+            <div class="modal-actions">
+                <button class="btn-cancel" onclick="fermerModaleArret()">Annuler</button>
+                <button class="btn-confirm-stop" onclick="confirmerArretCluster()">Confirmer l'arrêt</button>
+            </div>
+        </div>
+    </div>
     <script>
         let client;
         let audioQueue = [];
@@ -145,19 +195,64 @@
         let nodesState = {};
         let recognition = null;
         let isRecording = false;
-        let activeStreams = {}; // { stream_id: { text: "", bodyEl: HTMLElement } }
+        let activeStreams = {};
         let hasActiveStream = false;
+
+        function appliquerEtatSupervision(reduit) {
+            const grid = document.getElementById("nodes-grid");
+            const btn = document.getElementById("btn-toggle-sup");
+            grid.style.display = reduit ? "none" : "grid";
+            btn.textContent = reduit ? "+" : "-";
+        }
+
+        function toggleSupervision() {
+            const actuel = localStorage.getItem("natacha_sup_reduit") === "true";
+            const nouveau = !actuel;
+            localStorage.setItem("natacha_sup_reduit", nouveau);
+            appliquerEtatSupervision(nouveau);
+        }
+
+        function lancerAnsible() {
+            if (!client || !client.isConnected()) { alert("Erreur : Non connecté au broker MQTT !"); return; }
+            const btn = document.getElementById("btn-ansible");
+            btn.disabled = true;
+            btn.textContent = "⏳ Ansible en cours...";
+            const message = new Paho.Message("run");
+            message.destinationName = "natacha/cluster/ansible";
+            client.send(message);
+            appendMessage("natacha/cluster/ansible", "🔄 Lancement du playbook ansible-nodes sur le cluster...");
+        }
+
+        function ouvrirModaleArret() { document.getElementById("modal-shutdown").style.display = "flex"; }
+        function fermerModaleArret() { document.getElementById("modal-shutdown").style.display = "none"; }
+
+        function confirmerArretCluster() {
+            if (!client || !client.isConnected()) { alert("Erreur : Non connecté au broker MQTT !"); return; }
+            const saveContext = document.getElementById("chk-save-context").checked;
+            fermerModaleArret();
+            const message = new Paho.Message(JSON.stringify({ save_context: saveContext }));
+            message.destinationName = "natacha/cluster/shutdown";
+            client.send(message);
+            appendMessage("natacha/cluster/shutdown", `⏻ Demande d'extinction complète envoyée (sauvegarde contexte : ${saveContext ? "OUI" : "NON"})...`);
+        }
+
+        function appendMessage(topic, text) {
+            const container = document.getElementById("messages");
+            const time = new Date().toLocaleTimeString();
+            const msgDiv = document.createElement("div");
+            msgDiv.className = "msg";
+            msgDiv.innerHTML = `<span class="timestamp">[${time}]</span> <span class="topic">${escapeHtml(topic)}</span> : <span class="payload">${escapeHtml(text)}</span>`;
+            container.appendChild(msgDiv);
+            container.scrollTop = container.scrollHeight;
+        }
 
         function base64ToBlob(base64, mime) {
             const byteCharacters = atob(base64);
             const byteArrays = [];
-            const sliceSize = 512;
-            for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
-                const slice = byteCharacters.slice(offset, offset + sliceSize);
+            for (let offset = 0; offset < byteCharacters.length; offset += 512) {
+                const slice = byteCharacters.slice(offset, offset + 512);
                 const byteNumbers = new Array(slice.length);
-                for (let i = 0; i < slice.length; i++) {
-                    byteNumbers[i] = slice.charCodeAt(i);
-                }
+                for (let i = 0; i < slice.length; i++) byteNumbers[i] = slice.charCodeAt(i);
                 byteArrays.push(new Uint8Array(byteNumbers));
             }
             return new Blob(byteArrays, { type: mime });
@@ -166,43 +261,21 @@
         function processAudioQueue() {
             if (isPlaying || audioQueue.length === 0) return;
             isPlaying = true;
-            const base64Data = audioQueue.shift();
-            const blob = base64ToBlob(base64Data, 'audio/wav');
+            const blob = base64ToBlob(audioQueue.shift(), 'audio/wav');
             const audioUrl = URL.createObjectURL(blob);
             const audio = new Audio(audioUrl);
             audio.preload = "auto";
-
-            audio.onended = function() {
-                isPlaying = false;
-                URL.revokeObjectURL(audioUrl);
-                processAudioQueue();
-            };
-            audio.onerror = function(err) {
-                console.error("Erreur lecture audio :", err);
-                isPlaying = false;
-                URL.revokeObjectURL(audioUrl);
-                processAudioQueue();
-            };
-            setTimeout(() => {
-                audio.play().catch(err => {
-                    console.warn("⚠️ Autoplay bloqué :", err);
-                    isPlaying = false;
-                    processAudioQueue();
-                });
-            }, 250);
+            audio.onended = () => { isPlaying = false; URL.revokeObjectURL(audioUrl); processAudioQueue(); };
+            audio.onerror = () => { isPlaying = false; URL.revokeObjectURL(audioUrl); processAudioQueue(); };
+            setTimeout(() => { audio.play().catch(() => { isPlaying = false; processAudioQueue(); }); }, 250);
         }
 
-        function playBase64Audio(base64Data) {
-            audioQueue.push(base64Data);
-            processAudioQueue();
-        }
+        function playBase64Audio(base64Data) { audioQueue.push(base64Data); processAudioQueue(); }
 
-        /* --- RENDU PROGRESSIF TEXTE + BLOCS DE CODE UNIFIÉS --- */
         function copyCodeBlock(btn) {
             const codeEl = btn.closest(".code-wrapper").querySelector("code");
             navigator.clipboard.writeText(codeEl.innerText).then(() => {
-                const old = btn.innerText;
-                btn.innerText = "✅ Copié";
+                const old = btn.innerText; btn.innerText = "✅ Copié";
                 setTimeout(() => btn.innerText = old, 1500);
             });
         }
@@ -213,50 +286,30 @@
             for (let i = 0; i < parts.length; i++) {
                 if (i % 2 === 0) {
                     const txt = parts[i].trim();
-                    if (txt) {
-                        html += `<div>${escapeHtml(txt)}</div>`;
-                    }
+                    if (txt) html += `<div>${escapeHtml(txt)}</div>`;
                 } else {
-                    let block = parts[i];
-                    let lang = "code";
+                    let block = parts[i], lang = "code";
                     const firstNewline = block.indexOf("\n");
                     if (firstNewline !== -1) {
                         const possibleLang = block.slice(0, firstNewline).trim();
-                        if (possibleLang && /^[a-zA-Z0-9_+-]+$/.test(possibleLang)) {
-                            lang = possibleLang;
-                            block = block.slice(firstNewline + 1);
-                        }
+                        if (possibleLang && /^[a-zA-Z0-9_+-]+$/.test(possibleLang)) { lang = possibleLang; block = block.slice(firstNewline + 1); }
                     }
-                    html += `
-                        <div class="code-wrapper">
-                            <div class="code-header">
-                                <span>💻 ${escapeHtml(lang.toUpperCase())}</span>
-                                <button class="copy-btn" onclick="copyCodeBlock(this)">📋 Copier</button>
-                            </div>
-                            <pre><code>${escapeHtml(block.replace(/\n$/, ""))}</code></pre>
-                        </div>`;
+                    html += `<div class="code-wrapper"><div class="code-header"><span>💻 ${escapeHtml(lang.toUpperCase())}</span><button class="copy-btn" onclick="copyCodeBlock(this)">📋 Copier</button></div><pre><code>${escapeHtml(block.replace(/\n$/, ""))}</code></pre></div>`;
                 }
             }
             return html;
         }
 
         function handleStreamPacket(data) {
-            const container = document.getElementById("messages");
-            const id = data.id;
+            const container = document.getElementById("messages"), id = data.id;
             if (!id) return;
-
             if (!activeStreams[id]) {
-                const time = new Date().toLocaleTimeString();
-                const msgDiv = document.createElement("div");
+                const time = new Date().toLocaleTimeString(), msgDiv = document.createElement("div");
                 msgDiv.className = "msg";
                 msgDiv.innerHTML = `<span class="timestamp">[${time}]</span> <span class="topic">natacha/reponse</span> : <div class="stream-body"></div>`;
                 container.appendChild(msgDiv);
-                activeStreams[id] = {
-                    text: "",
-                    bodyEl: msgDiv.querySelector(".stream-body")
-                };
+                activeStreams[id] = { text: "", bodyEl: msgDiv.querySelector(".stream-body") };
             }
-
             if (data.chunk) {
                 activeStreams[id].text += data.chunk;
                 activeStreams[id].bodyEl.innerHTML = formatStreamingContent(activeStreams[id].text);
@@ -264,14 +317,9 @@
             }
         }
 
-        /* --- GESTION DES SERVICES DU CLUSTER --- */
         function sendServiceCmd(noeud, service, action) {
-            if (!client || !client.isConnected()) {
-                alert("Erreur : Non connecté au broker MQTT !");
-                return;
-            }
-            const payload = JSON.stringify({ service: service, action: action });
-            const message = new Paho.Message(payload);
+            if (!client || !client.isConnected()) { alert("Erreur : Non connecté au broker MQTT !"); return; }
+            const message = new Paho.Message(JSON.stringify({ service: service, action: action }));
             message.destinationName = `natacha/systeme/${noeud}/cmd`;
             client.send(message);
             appendMessage(`natacha/systeme/${noeud}/cmd`, `⚙️ Action "${action}" envoyée à ${service}...`);
@@ -279,240 +327,117 @@
 
         function renderNodesGrid() {
             const grid = document.getElementById("nodes-grid");
+            const badge = document.getElementById("cluster-online-badge");
             const noeuds = Object.keys(nodesState).sort();
             if (noeuds.length === 0) return;
-
+            const nbOnline = noeuds.filter(n => nodesState[n].online !== false).length;
+            badge.textContent = `${nbOnline}/${noeuds.length} en ligne`;
             grid.innerHTML = "";
             noeuds.forEach(noeud => {
-                const data = nodesState[noeud];
-                const isOnline = data.online !== false;
+                const data = nodesState[noeud], isOnline = data.online !== false;
                 let servicesHtml = "";
-
                 if (!isOnline || !data.services || Object.keys(data.services).length === 0) {
                     servicesHtml = `<div style="font-size:12px; color:#FF3B30;">⚫ Nœud hors ligne</div>`;
                 } else {
                     for (const [srv, etat] of Object.entries(data.services)) {
-                        let dotColor = "#FF9800";
-                        if (etat === "active") dotColor = "#00FF66";
-                        else if (etat === "failed") dotColor = "#FF3B30";
-
+                        let dotColor = etat === "active" ? "#00FF66" : (etat === "failed" ? "#FF3B30" : "#FF9800");
                         const shortName = srv.replace(".service", "");
-                        servicesHtml += `
-                            <div class="service-row">
-                                <span><strong style="color:${dotColor};">●</strong> ${escapeHtml(shortName)} <span style="color:#666; font-size:11px;">(${escapeHtml(etat)})</span></span>
-                                <div class="srv-actions">
-                                    <button onclick="sendServiceCmd('${noeud}','${srv}','start')" title="Démarrer">▶</button>
-                                    <button onclick="sendServiceCmd('${noeud}','${srv}','restart')" title="Redémarrer">🔄</button>
-                                    <button onclick="sendServiceCmd('${noeud}','${srv}','stop')" title="Arrêter">⏹</button>
-                                </div>
-                            </div>`;
+                        servicesHtml += `<div class="service-row"><span><strong style="color:${dotColor};">●</strong> ${escapeHtml(shortName)} <span style="color:#666; font-size:11px;">(${escapeHtml(etat)})</span></span><div class="srv-actions"><button onclick="sendServiceCmd('${noeud}','${srv}','start')">▶</button><button onclick="sendServiceCmd('${noeud}','${srv}','restart')">🔄</button><button onclick="sendServiceCmd('${noeud}','${srv}','stop')">⏹</button></div></div>`;
                     }
                 }
-
                 const ipWifi = data.ip_wifi ? escapeHtml(data.ip_wifi) : null;
-                let sigHtml = "";
-                if (data.wifi_dbm !== null && data.wifi_dbm !== undefined) {
-                    const pct = data.wifi_pct ?? 0;
-                    const sigColor = pct >= 70 ? "#00FF66" : (pct >= 45 ? "#FF9800" : "#FF3B30");
-                    const txInfo = data.wifi_tx ? ` • ${escapeHtml(data.wifi_tx)}` : "";
-                    sigHtml = ` <span style="color:${sigColor}; font-weight:bold;">(${data.wifi_dbm} dBm • ${pct}%${txInfo})</span>`;
-                }
-                const netBadge = data.internet_ok
-                    ? `<span style="color:#00FF66;">● 1.1.1.1 OK</span>`
-                    : `<span style="color:#FF3B30;">● Hors Net</span>`;
-                const wanHtml = ipWifi
-                    ? `<div style="font-size:11px; color:#00E5FF; margin:-4px 0 8px 0;">📶 Wi-Fi : ${ipWifi}${sigHtml} &nbsp;${netBadge}</div>`
-                    : `<div style="font-size:11px; color:#666; margin:-4px 0 8px 0;">📶 Wi-Fi : Non connecté &nbsp;${netBadge}</div>`;
-
-                grid.innerHTML += `
-                    <div class="node-card ${isOnline ? '' : 'offline'}">
-                        <div class="node-header">
-                            <span>🖥️ ${escapeHtml(noeud)}</span>
-                            <span style="font-size:11px; color:${isOnline ? '#00FF66' : '#FF3B30'};">${isOnline ? 'EN LIGNE' : 'HORS LIGNE'}</span>
-                        </div>
-                        ${wanHtml}
-                        ${servicesHtml}
-                    </div>`;
+                const netBadge = data.internet_ok ? `<span style="color:#00FF66;">● 1.1.1.1 OK</span>` : `<span style="color:#FF3B30;">● Hors Net</span>`;
+                const wanHtml = ipWifi ? `<div style="font-size:11px; color:#00E5FF; margin:-4px 0 8px 0;">📶 Wi-Fi : ${ipWifi} &nbsp;${netBadge}</div>` : `<div style="font-size:11px; color:#666; margin:-4px 0 8px 0;">📶 Wi-Fi : Non connecté &nbsp;${netBadge}</div>`;
+                grid.innerHTML += `<div class="node-card ${isOnline ? '' : 'offline'}"><div class="node-header"><span>🖥️ ${escapeHtml(noeud)}</span><span style="font-size:11px; color:${isOnline ? '#00FF66' : '#FF3B30'};">${isOnline ? 'EN LIGNE' : 'HORS LIGNE'}</span></div>${wanHtml}${servicesHtml}</div>`;
             });
         }
 
-        /* --- DICTÉE VOCALE MOBILE / PC --- */
         function initSpeechRecognition() {
             const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
             const micBtn = document.getElementById("mic-btn");
-            if (!SpeechRecognition) {
-                micBtn.style.display = "none";
-                return;
-            }
+            if (!SpeechRecognition) { micBtn.style.display = "none"; return; }
             recognition = new SpeechRecognition();
             recognition.lang = "fr-FR";
-            recognition.interimResults = false;
-            recognition.maxAlternatives = 1;
-
-            recognition.onresult = function(event) {
-                const transcript = event.results[0][0].transcript;
-                document.getElementById("question-input").value = transcript;
-                sendQuestion();
-            };
-            recognition.onerror = function(event) {
-                console.error("Erreur reconnaissance vocale :", event.error);
-                stopMicUI();
-            };
-            recognition.onend = function() {
-                stopMicUI();
-            };
+            recognition.onresult = (e) => { document.getElementById("question-input").value = e.results[0][0].transcript; sendQuestion(); };
+            recognition.onerror = stopMicUI;
+            recognition.onend = stopMicUI;
         }
 
-        function stopMicUI() {
-            isRecording = false;
-            const micBtn = document.getElementById("mic-btn");
-            micBtn.classList.remove("recording");
-            micBtn.innerText = "🎙️ Dicter";
-        }
-
+        function stopMicUI() { isRecording = false; const micBtn = document.getElementById("mic-btn"); micBtn.classList.remove("recording"); micBtn.innerText = "🎙️ Dicter"; }
         function toggleDictee() {
             if (!recognition) return;
-            if (isRecording) {
-                recognition.stop();
-                stopMicUI();
-            } else {
-                try {
-                    recognition.start();
-                    isRecording = true;
-                    const micBtn = document.getElementById("mic-btn");
-                    micBtn.classList.add("recording");
-                    micBtn.innerText = "🔴 Parle...";
-                } catch (e) {
-                    console.error("Impossible de démarrer le micro :", e);
-                }
-            }
+            if (isRecording) { recognition.stop(); stopMicUI(); }
+            else { try { recognition.start(); isRecording = true; const micBtn = document.getElementById("mic-btn"); micBtn.classList.add("recording"); micBtn.innerText = "🔴 Parle..."; } catch (e) {} }
         }
 
         window.onload = function() {
+            appliquerEtatSupervision(localStorage.getItem("natacha_sup_reduit") === "true");
             initSpeechRecognition();
-
-            const brokerHost = window.location.hostname || "192.168.1.80";
-            const brokerPort = 9001;
+            const brokerHost = window.location.hostname || "192.168.1.80", brokerPort = 9001;
             const clientId = "natacha_web_monitor_" + Math.random().toString(16).substring(2, 8);
-
             client = new Paho.Client(brokerHost, Number(brokerPort), clientId);
 
-            client.onConnectionLost = function (responseObject) {
+            client.onConnectionLost = (r) => {
                 document.getElementById("status").className = "disconnected";
-                document.getElementById("status").innerText = "État : Déconnecté (" + responseObject.errorMessage + ")";
+                document.getElementById("status").innerText = "État : Déconnecté (" + r.errorMessage + ")";
                 setTimeout(connectMQTT, 4000);
             };
 
-            client.onMessageArrived = function (message) {
-                let topic = message.destinationName;
-                let payloadStr = message.payloadString;
-
-                if (topic.startsWith("natacha/systeme/") && topic.endsWith("/ack")) {
+            client.onMessageArrived = (message) => {
+                let topic = message.destinationName, payloadStr = message.payloadString;
+                if (topic === "natacha/cluster/ansible/status") {
                     try {
-                        const ack = JSON.parse(payloadStr);
-                        const msgAck = ack.ok
-                            ? `✅ ${ack.noeud} : ${ack.service} -> ${ack.action} OK`
-                            : `❌ ${ack.noeud} : ${ack.service} -> ${ack.action} ÉCHEC (${ack.erreur || "erreur"})`;
-                        appendMessage(topic, msgAck);
-                    } catch (e) {}
+                        const st = JSON.parse(payloadStr), btn = document.getElementById("btn-ansible");
+                        if (st.state === "done" || st.state === "error") { btn.disabled = false; btn.textContent = "🔄 Ansible Update"; }
+                        appendMessage(topic, st.msg || payloadStr);
+                    } catch (e) { appendMessage(topic, payloadStr); }
                     return;
                 }
-
                 if (topic.startsWith("natacha/systeme/") && topic.endsWith("/status")) {
-                    try {
-                        const statusData = JSON.parse(payloadStr);
-                        if (statusData.noeud) {
-                            nodesState[statusData.noeud] = statusData;
-                            renderNodesGrid();
-                        }
-                    } catch (e) {
-                        console.error("Erreur JSON statut nœud :", e);
-                    }
+                    try { const s = JSON.parse(payloadStr); if (s.noeud) { nodesState[s.noeud] = s; renderNodesGrid(); } } catch (e) {}
                     return;
                 }
-
-                // Flux progressif unifié (remplace l'affichage haché de natacha/reponse)
                 if (topic === "natacha/dashboard/stream") {
-                    try {
-                        const streamData = JSON.parse(payloadStr);
-                        hasActiveStream = true;
-                        handleStreamPacket(streamData);
-                    } catch (e) {
-                        console.error("Erreur JSON stream :", e);
-                    }
+                    try { hasActiveStream = true; handleStreamPacket(JSON.parse(payloadStr)); } catch (e) {}
                     return;
                 }
-
-                // Éviter les doublons dans le Dashboard quand le stream unifié est actif
-                if (topic === "natacha/reponse" && hasActiveStream) {
-                    return;
-                }
-
-                let container = document.getElementById("messages");
-                let time = new Date().toLocaleTimeString();
-
+                if (topic === "natacha/reponse" && hasActiveStream) return;
                 if (topic === "natacha/dashboard/audio") {
-                    try {
-                        let audioJson = JSON.parse(payloadStr);
-                        if (audioJson.data) {
-                            playBase64Audio(audioJson.data);
-                        }
-                        payloadStr = `🔊 [Fichier audio reçu : ${audioJson.filename || "audio.wav"}]`;
-                    } catch (e) {
-                        console.error("Erreur de décodage JSON audio :", e);
-                    }
+                    try { const a = JSON.parse(payloadStr); if (a.data) playBase64Audio(a.data); payloadStr = `🔊 [Fichier audio reçu : ${a.filename || "audio.wav"}]`; } catch (e) {}
                 }
-
-                const msgDiv = document.createElement("div");
-                msgDiv.className = "msg";
-                msgDiv.innerHTML = `<span class="timestamp">[${time}]</span> <span class="topic">${escapeHtml(topic)}</span> : <span class="payload">${escapeHtml(payloadStr)}</span>`;
-                container.appendChild(msgDiv);
-                container.scrollTop = container.scrollHeight;
+                appendMessage(topic, payloadStr);
             };
 
             function connectMQTT() {
                 client.connect({
-                    onSuccess: function () {
+                    onSuccess: () => {
                         document.getElementById("status").className = "connected";
                         document.getElementById("status").innerText = "État : Connecté au broker Mosquitto (" + brokerHost + ":" + brokerPort + ")";
                         client.subscribe("natacha/#");
                     },
-                    onFailure: function (message) {
+                    onFailure: (m) => {
                         document.getElementById("status").className = "disconnected";
-                        document.getElementById("status").innerText = "État : Échec de connexion (" + message.errorMessage + ")";
+                        document.getElementById("status").innerText = "État : Échec de connexion (" + m.errorMessage + ")";
                         setTimeout(connectMQTT, 4000);
                     },
                     useSSL: true
                 });
             }
-
             connectMQTT();
         };
 
         function sendQuestion() {
-            let input = document.getElementById("question-input");
-            let text = input.value.trim();
-
+            let input = document.getElementById("question-input"), text = input.value.trim();
             if (text !== "" && client && client.isConnected()) {
-                hasActiveStream = false; // Réinitialise pour accepter une réponse directe (ex: bypass courtoisie)
+                hasActiveStream = false;
                 let message = new Paho.Message(text);
                 message.destinationName = "natacha/question";
                 client.send(message);
                 input.value = "";
-            } else if (!client || !client.isConnected()) {
-                alert("Erreur : Non connecté au broker MQTT !");
             }
         }
-
-        function checkEnter(event) {
-            if (event.key === "Enter") {
-                sendQuestion();
-            }
-        }
-
-        function escapeHtml(text) {
-            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        }
+        function checkEnter(e) { if (e.key === "Enter") sendQuestion(); }
+        function escapeHtml(text) { return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
     </script>
 </body>
 </html>
