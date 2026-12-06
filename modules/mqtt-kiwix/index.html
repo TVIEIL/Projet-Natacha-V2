@@ -308,12 +308,21 @@
                     }
                 }
 
+                                const ipWifi = data.ip_wifi ? escapeHtml(data.ip_wifi) : null;
+                const netBadge = data.internet_ok
+                    ? `<span style="color:#00FF66;">● 1.1.1.1 OK</span>`
+                    : `<span style="color:#FF3B30;">● Hors Net</span>`;
+                const wanHtml = ipWifi
+                    ? `<div style="font-size:11px; color:#00E5FF; margin:-4px 0 8px 0;">📶 Wi-Fi : ${ipWifi} &nbsp;${netBadge}</div>`
+                    : `<div style="font-size:11px; color:#666; margin:-4px 0 8px 0;">📶 Wi-Fi : Non connecté &nbsp;${netBadge}</div>`;
+
                 grid.innerHTML += `
                     <div class="node-card ${isOnline ? '' : 'offline'}">
                         <div class="node-header">
                             <span>🖥️ ${escapeHtml(noeud)}</span>
                             <span style="font-size:11px; color:${isOnline ? '#00FF66' : '#FF3B30'};">${isOnline ? 'EN LIGNE' : 'HORS LIGNE'}</span>
                         </div>
+                        ${wanHtml}
                         ${servicesHtml}
                     </div>`;
             });

@@ -435,23 +435,12 @@ def traiter_question(question, client_mqtt):
         print("\r\n\r\nPrompt :\r\n" + prompt + "\r\n")
         print("  [Step 4] Envoi au LLM...")
 
-        messages_llm = [{"role": "system", "content": prompt}]
-        messages_llm.extend(list(historique_chat))
-        messages_llm.append({"role": "user", "content": question})
-
-        payload = {
-            "messages": messages_llm,
-            "stream": True,
-            "temperature": 0.3,
-            "stop": [
-                "</s>",
-                "[INST]",
-                "[/INST]",
-                "Interlocuteur:",
-                "SYSTEME:",
-                PRENOM_MAITRE + ":"
-            ]
-        }
+        # Purge préventive de l'historique si on approche des 75% de n_ctx (8192 tokens ~ 22000 chars)
+        MAX_CHARS_CTX = 20000
+        while len(historique_chat) >= 2 and (len(prompt) + len(question) + sum(len(m["content"]) for m in historique_chat)) > MAX_CHARS_CTX:
+            historique_chat.popleft()
+            historique_chat.popleft()
+            print("  [CTX] Ancien échange purgé pour préserver la fenêtre de contexte.")
 
         print("\nNa: ", end="", flush=True)
         reponse_full, phrase_buf = "", ""
@@ -459,49 +448,86 @@ def traiter_question(question, client_mqtt):
         dans_bloc_code = False
         code_annonce = False
 
-        with requests.post(URL_SERVEUR, json=payload, stream=True, timeout=60) as r:
-            for line in r.iter_lines():
-                if line:
-                    line_str = line.decode('utf-8').replace("data: ", "").strip()
-                    if line_str == "[DONE]":
-                        break
-                    try:
-                        token = json.loads(line_str)['choices'][0]['delta'].get('content', '')
-                        if token:
-                            reponse_full += token
-                            print(token, end="", flush=True)
+        # Jusqu'à 3 passes automatiques si finish_reason == "length"
+        for passe in range(3):
+            messages_llm = [{"role": "system", "content": prompt}]
+            messages_llm.extend(list(historique_chat))
+            messages_llm.append({"role": "user", "content": question})
+            if reponse_full:
+                # Réinjection de la réponse partielle pour poursuivre sans coupure
+                messages_llm.append({"role": "assistant", "content": reponse_full})
 
-                            # 1. Diffusion fluide et intacte vers le Dashboard
-                            client_mqtt.publish("natacha/dashboard/stream", json.dumps({
-                                "id": stream_id,
-                                "chunk": token,
-                                "done": False
-                            }))
+            payload = {
+                "messages": messages_llm,
+                "stream": True,
+                "max_tokens": 2048,
+                "temperature": 0.3,
+                "stop": [
+                    "</s>",
+                    "[INST]",
+                    "[/INST]",
+                    "Interlocuteur:",
+                    "SYSTEME:",
+                    PRENOM_MAITRE + ":"
+                ]
+            }
 
-                            # 2. Filtrage des blocs ``` pour la synthèse vocale (XTTS)
-                            phrase_buf += token
-                            while "```" in phrase_buf:
-                                avant, apres = phrase_buf.split("```", 1)
-                                if not dans_bloc_code:
-                                    texte_vocal = avant.replace("#", "").strip()
-                                    if texte_vocal:
-                                        client_mqtt.publish(TOPIC_REPONSE, texte_vocal)
-                                    if not code_annonce:
-                                        client_mqtt.publish(TOPIC_REPONSE, "Je t'affiche le code directement sur ton tableau de bord.")
-                                        code_annonce = True
-                                    dans_bloc_code = True
-                                else:
-                                    dans_bloc_code = False
-                                phrase_buf = apres
+            finish_reason = None
+            with requests.post(URL_SERVEUR, json=payload, stream=True, timeout=(10, 180)) as r:
+                for line in r.iter_lines():
+                    if line:
+                        line_str = line.decode('utf-8').replace("data: ", "").strip()
+                        if line_str == "[DONE]":
+                            break
+                        try:
+                            data_chunk = json.loads(line_str)
+                            choice = data_chunk['choices'][0]
+                            if choice.get('finish_reason'):
+                                finish_reason = choice['finish_reason']
+                            token = choice['delta'].get('content', '')
+                            if token:
+                                reponse_full += token
+                                print(token, end="", flush=True)
 
-                            if not dans_bloc_code and any(p in token for p in [".", "!", "?", "\n"]):
-                                if "`" not in phrase_buf:
-                                    phrase_propre = phrase_buf.replace("#", "").strip()
-                                    if phrase_propre:
-                                        client_mqtt.publish(TOPIC_REPONSE, phrase_propre)
-                                    phrase_buf = ""
-                    except Exception:
-                        continue
+                                # 1. Diffusion fluide et intacte vers le Dashboard
+                                client_mqtt.publish("natacha/dashboard/stream", json.dumps({
+                                    "id": stream_id,
+                                    "chunk": token,
+                                    "done": False
+                                }))
+
+                                # 2. Filtrage des blocs ``` pour la synthèse vocale (XTTS)
+                                phrase_buf += token
+                                while "```" in phrase_buf:
+                                    avant, apres = phrase_buf.split("```", 1)
+                                    if not dans_bloc_code:
+                                        texte_vocal = avant.replace("#", "").strip()
+                                        if texte_vocal:
+                                            client_mqtt.publish(TOPIC_REPONSE, texte_vocal)
+                                        if not code_annonce:
+                                            client_mqtt.publish(TOPIC_REPONSE, "Je t'affiche le code directement sur ton tableau de bord.")
+                                            code_annonce = True
+                                        dans_bloc_code = True
+                                    else:
+                                        dans_bloc_code = False
+                                    phrase_buf = apres
+
+                                if not dans_bloc_code and any(p in token for p in [".", "!", "?", "\n"]):
+                                    if "`" not in phrase_buf:
+                                        phrase_propre = phrase_buf.replace("#", "").strip()
+                                        if phrase_propre:
+                                            client_mqtt.publish(TOPIC_REPONSE, phrase_propre)
+                                        phrase_buf = ""
+                        except Exception:
+                            continue
+
+            if finish_reason == "length":
+                print(f"\n  [AUTO-CONTINUE] Limite de tokens atteinte (passe {passe+1}/3), purge historique et suite...")
+                while len(historique_chat) >= 2:
+                    historique_chat.popleft()
+                    historique_chat.popleft()
+                continue
+            break
 
         # Vider le reliquat vocal hors bloc de code et clôturer le stream Dashboard
         reliquat = phrase_buf.replace("`", "").replace("#", "").strip()
