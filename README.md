@@ -64,7 +64,7 @@ Le projet repose sur une communication distribuée, hybride et sécurisée :
 * **Le Cerveau (Inférence) :** LLM local (`llama.cpp`) pour le raisonnement, la gestion des commandes et la mémoire vectorielle `ChromaDB`.
 * **La Bouche (Synthèse Vocale) :** `XTTS v2` sous PyTorch/CUDA pour une synthèse vocale ultra-réaliste avec clonage de voix, sortie audio physique et diffusion vers le Dashboard.
 * **Natacha - Dashboard (HTTPS) :** Interface web sécurisée (`https://192.168.1.80:8090`) de supervision et de contrôle en temps réel des nœuds (`start` / `stop` / `restart` des services `systemd`), de suivi des flux MQTT et d'interaction vocale locale via navigateur (PC & mobile).
-  ![Nouveau Natacha Dashboard](assets/dashboard-natacha2.png)
+  ![Nouveau Natacha Dashboard](assets/dashboard-natacha.png)
 * **Serveur de Communication, Savoir & Maintenance (`mqtt-kiwix`) :** Nœud hébergeant le broker MQTT/WSS (`Mosquitto`), le serveur de connaissances hors-ligne (`Kiwix`), le cache de paquets (`apt-cacher-ng`) et l'orchestration `Ansible`.
 
 &nbsp;
