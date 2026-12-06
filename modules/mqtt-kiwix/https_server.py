@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 import http.server
 import ssl
@@ -7,8 +8,8 @@ httpd = http.server.HTTPServer(server_address, http.server.SimpleHTTPRequestHand
 
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 context.load_cert_chain(
-    certfile="/home/vieil/mqtt/data/certs/natacha.crt",
-    keyfile="/home/vieil/mqtt/data/certs/natacha.key"
+    certfile=os.path.expanduser("~/mqtt/data/certs/natacha.crt"),
+    keyfile=os.path.expanduser("~/mqtt/data/certs/natacha.key")
 )
 httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
 

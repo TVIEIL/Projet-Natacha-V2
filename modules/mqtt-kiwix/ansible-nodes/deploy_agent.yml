@@ -1,7 +1,7 @@
 - name: Déploiement de l'agent de supervision MQTT Natacha
   hosts: ubuntu_servers
   vars:
-    agent_dir: "/home/vieil/natacha_agent"
+    agent_dir: "{{ ansible_env.HOME }}/natacha_agent"
   tasks:
     - name: Installer python3-paho-mqtt via APT
       become: true
@@ -11,19 +11,19 @@
         update_cache: true
         cache_valid_time: 3600
 
-    - name: Autoriser systemctl sans mot de passe pour vieil
+    - name: Autoriser systemctl sans mot de passe pour {{ ansible_user }}
       become: true
       ansible.builtin.copy:
         dest: /etc/sudoers.d/natacha-systemctl
-        content: "vieil ALL=(ALL) NOPASSWD: /bin/systemctl start *, /bin/systemctl stop *, /bin/systemctl restart *\n"
+        content: "{{ ansible_user }} ALL=(ALL) NOPASSWD: /bin/systemctl start *, /bin/systemctl stop *, /bin/systemctl restart *\n"
         owner: root
         group: root
         mode: '0440'
         validate: 'visudo -cf %s'
 
-    - name: Activer linger pour l'utilisateur vieil
+    - name: Activer linger pour l'utilisateur {{ ansible_user }}
       become: true
-      ansible.builtin.command: loginctl enable-linger vieil
+      ansible.builtin.command: loginctl enable-linger {{ ansible_user }}
       changed_when: false
 
     - name: Créer le dossier de l'agent
@@ -41,13 +41,13 @@
 
     - name: Créer le répertoire systemd user
       ansible.builtin.file:
-        path: "/home/vieil/.config/systemd/user"
+        path: "{{ ansible_env.HOME }}/.config/systemd/user"
         state: directory
         mode: '0755'
 
     - name: Déployer le service systemd utilisateur natacha-agent.service
       ansible.builtin.copy:
-        dest: "/home/vieil/.config/systemd/user/natacha-agent.service"
+        dest: "{{ ansible_env.HOME }}/.config/systemd/user/natacha-agent.service"
         mode: '0644'
         content: |
           [Unit]
