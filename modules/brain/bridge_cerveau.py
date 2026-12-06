@@ -1,4 +1,3 @@
-import uuid
 #!/usr/bin/env python3
 #
 # Copyright 2026 Thierry VIEIL
@@ -21,9 +20,9 @@ import uuid
 
 # ==============================================================================
 # PROJET : NATACHA - Assistant IA Distribué & Autonome
-# VERSION : 33.13 (Résilience llama-server & Voyage Temporel Actualités)
+# VERSION : 33.14 (Persistance Contexte & Orchestration Extinction)
 # AUTEUR : Thierry VIEIL
-# DATE : 05 Décembre 2026
+# DATE : 06 Décembre 2026
 # ENVIRONNEMENT : Ubuntu / Python 3 (Cerveau Central)
 # MATÉRIEL : core ultra 9 
 # ==============================================================================
@@ -42,15 +41,17 @@ from dotenv import load_dotenv, set_key
 import urllib.parse  # Utile pour nettoyer la question
 import html 
 from pathlib import Path
-import time
 from collections import deque
+import uuid
+
+CONTEXT_FILE = os.path.expanduser("~/natacha_context_backup.json")
 
 OEIL_ACTIF = False
 
-# 1. On définit un  identifiant "Secret" (on  pourrait  le mettre dans  .env)
+# 1. On définit un identifiant "Secret" (on pourrait le mettre dans .env)
 INDICATIF_MAITRE = "F4HRB"
-PRENOM_MAITRE ="Thierry"
-NOM_MAITRE ="Vieil"
+PRENOM_MAITRE = "Thierry"
+NOM_MAITRE = "Vieil"
 
 # ==============================================================================
 # 2. INITIALISATION ET SANTÉ
@@ -122,7 +123,6 @@ TOPIC_OEIL_DETECTION = "natacha/oeil_detection"
 
 # File d'attente pour les questions
 file_questions = queue.Queue(maxsize=10)
-historique_chat = deque(maxlen=20)
 
 # ==============================================================================
 # 2. INITIALISATION DES COMPOSANTS
@@ -137,6 +137,30 @@ chroma_client = chromadb.PersistentClient(path=CHROMA_DIR)
 emb_fn = embedding_functions.DefaultEmbeddingFunction()
 coll_rel = chroma_client.get_or_create_collection(name="natacha_relation", embedding_function=emb_fn)
 coll_exp = chroma_client.get_or_create_collection(name="natacha_expertise", embedding_function=emb_fn)
+
+# Au démarrage : restaurer le contexte sauvegardé s'il existe
+def charger_contexte():
+    if os.path.exists(CONTEXT_FILE):
+        try:
+            with open(CONTEXT_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                print(f"  [CTX] Contexte restauré ({len(data)} messages).")
+                return deque(data, maxlen=20)
+        except Exception as e:
+            print(f"  [CTX] Erreur lecture contexte : {e}")
+    return deque(maxlen=20)
+
+def sauvegarder_contexte(historique):
+    try:
+        with open(CONTEXT_FILE, "w", encoding="utf-8") as f:
+            json.dump(list(historique), f, ensure_ascii=False, indent=2)
+        print(f"  [CTX] Contexte sauvegardé ({len(historique)} messages).")
+        return True
+    except Exception as e:
+        print(f"  [CTX] Erreur sauvegarde contexte : {e}")
+        return False
+
+historique_chat = charger_contexte()
 
 # ==============================================================================
 # 3. FONCTIONS OUTILS ET DIAGNOSTIC
@@ -162,41 +186,11 @@ def obtenir_intro_naturelle():
     return random.choice(tournures)
 
 
-def verifier_sante_systeme():
-    config = {
-        "Kiwix (Savoir)": (KIWIX_URL.split("//")[1].split(":")[0], int(KIWIX_URL.split(":")[-1])),
-        "MQTT (Reseau)": (BROKER, 1883),
-    }
-    
-    rapport = {}
-    print("🔍 DIAGNOSTIC SYSTÈME EN COURS...")
-    
-    for service, (ip, port) in config.items():
-        succes = False
-        # On tente 3 fois avec une pause de 5 secondes entre chaque essai
-        for essai in range(3):
-            try:
-                with socket.create_connection((ip, port), timeout=2):
-                    rapport[service] = "OK ✅ "
-                    succes = True
-                    break # Connexion réussie, on passe au service suivant
-            except:
-                # Si on échoue et qu'il reste des essais, on attend
-                if essai < 2:
-                    time.sleep(5)
-        
-        if not succes:
-            rapport[service] = "HORS LIGNE ❌ "
-            
-    return rapport
-
-
 def extraire_connaissance_wiki(question):
     global KIWIX_URL
     
     # --- CONFIGURATION DU SAVOIR ---
-    # Changez le nom ici si vous utilisez une autre base Kiwix   "Livre wikipedia"
-    NOM_LIVRE_KIWIX  = "wikipedia_fr_physics_maxi_2026-04"
+    NOM_LIVRE_KIWIX = "wikipedia_fr_physics_maxi_2026-04"
     
     q_propre = re.sub(r'[^\w\s]', ' ', question.lower())
     mots = [m for m in q_propre.split() if len(m) > 2]
@@ -211,7 +205,7 @@ def extraire_connaissance_wiki(question):
         # 1. On cherche d'abord avec le nom du livre précis
         liens = re.findall(r'href=["\'](/content/' + NOM_LIVRE_KIWIX + r'/[^"\']+)["\']', res_search.text)
 
-        # 2. Si ça ne donne rien, on élargit (Correction de l'indentation ici)
+        # 2. Si ça ne donne rien, on élargit
         if not liens:
             liens = re.findall(r'href=["\'](/content/[^"\']+)["\']', res_search.text)
 
@@ -219,27 +213,22 @@ def extraire_connaissance_wiki(question):
         if not liens:
             return ""
 
-
         res_article = requests.get(f"{KIWIX_URL}{liens[0]}", timeout=5)
         res_article.encoding = 'utf-8'
         
         # --- FILTRE PASSE-HAUT (Nettoyage radical) ---
         texte = html.unescape(res_article.text)
-        texte = re.sub(r'<script.*?>.*?</script>', '', texte, flags=re.DOTALL) # Supprime JS
-        texte = re.sub(r'<style.*?>.*?</style>', '', texte, flags=re.DOTALL)   # Supprime CSS
-        texte = re.sub(r'<.*?>', ' ', texte) # Supprime HTML
+        texte = re.sub(r'<script.*?>.*?</script>', '', texte, flags=re.DOTALL)
+        texte = re.sub(r'<style.*?>.*?</style>', '', texte, flags=re.DOTALL)
+        texte = re.sub(r'<.*?>', ' ', texte)
         
-        # Suppression des caractères spéciaux qui font bugger le tokenizer (phonétique, crochets, accolades)
-        texte = re.sub(r'\[.*?\]', '', texte) # Enlève [1], [N1], etc.
-        texte = re.sub(r'\{.*?\}', '', texte) # Enlève le code interne
-        texte = re.sub(r'[\(\[].*?[\)\]]', '', texte) # Enlève les parenthèses de phonétique
+        texte = re.sub(r'\[.*?\]', '', texte)
+        texte = re.sub(r'\{.*?\}', '', texte)
+        texte = re.sub(r'[\(\[].*?[\)\]]', '', texte)
         
-        # On ne garde que les caractères "propres" (Alphanumérique + ponctuation de base)
         texte = "".join([c for c in texte if c.isalnum() or c in " .,'?!:;éàèêîôûç-"])
-        
         texte_final = re.sub(r'\s+', ' ', texte).strip()
         
-        # On réduit la fenêtre à 2000 chars pour ne pas saturer le contexte du i5
         return f"DONNÉES WIKI SUR {recherche.upper()} :\n{texte_final[:2000]}"
 
     except Exception as e:
@@ -454,7 +443,6 @@ def traiter_question(question, client_mqtt):
             messages_llm.extend(list(historique_chat))
             messages_llm.append({"role": "user", "content": question})
             if reponse_full:
-                # Réinjection de la réponse partielle pour poursuivre sans coupure
                 messages_llm.append({"role": "assistant", "content": reponse_full})
 
             payload = {
@@ -542,10 +530,11 @@ def traiter_question(question, client_mqtt):
 
         print("\n\n  [Step 5] Réponse terminée.\n")
         
-        # Mémoriser cet échange dans l'historique glissant
+        # Mémoriser cet échange dans l'historique glissant et le persister sur disque
         if reponse_full.strip():
             historique_chat.append({"role": "user", "content": question})
             historique_chat.append({"role": "assistant", "content": reponse_full.strip()})
+            sauvegarder_contexte(historique_chat)
             
         # Sauvegarde en mémoire si demandé
         if veut_memoriser:
@@ -577,7 +566,9 @@ def worker_natacha():
                 elif type_action == "RAZ":
                     coll_rel.delete(where={})
                     coll_exp.delete(where={})
-                    print("Sweep : Mémoire réinitialisée.")
+                    historique_chat.clear()
+                    sauvegarder_contexte(historique_chat)
+                    print("Sweep : Mémoire et contexte réinitialisés.")
         except Exception as e: print(f"❌ Erreur Worker : {e}")
         finally: file_questions.task_done()
 
@@ -585,14 +576,20 @@ def on_message(client, userdata, msg):
     global oeil_statut, oeil_veste, oeil_emotion, en_traitement, buffer_oeil
     p = msg.payload.decode()
 
+    if msg.topic == "natacha/system/save_context":
+        ok = sauvegarder_contexte(historique_chat)
+        client.publish("natacha/system/context_saved", json.dumps({
+            "status": "ok" if ok else "error",
+            "messages": len(historique_chat)
+        }))
+        return
+
     if msg.topic == TOPIC_OEIL_DETECTION and OEIL_ACTIF:
         try:
             d = json.loads(msg.payload.decode())
             if en_traitement:
-                # Si Natacha bosse, on met en buffer (elle aura la dernière info à la fin)
                 buffer_oeil = d
             else:
-                # Si elle est libre, on met à jour direct
                 oeil_statut, oeil_veste, oeil_emotion = d.get("statut"), d.get("couleur_vetement"), d.get("emotion")
         except: 
             pass
@@ -617,7 +614,6 @@ def on_message(client, userdata, msg):
 # ==============================================================================
 status = verifier_sante_systeme()
 
-# On vérifie simplement si le mot "OK" est présent dans la réponse, peu importe l'émoji
 KIWIX_OK = "OK" in status.get("Kiwix (Savoir)", "")
 
 for service, etat in status.items(): 
@@ -632,7 +628,8 @@ def on_connect(client, userdata, flags, reason_code, properties):
             (TOPIC_QUESTION, 0),
             (TOPIC_APPRENDRE, 0),
             (TOPIC_RAZ, 0),
-            (TOPIC_OEIL_DETECTION, 0)
+            (TOPIC_OEIL_DETECTION, 0),
+            ("natacha/system/save_context", 0)
         ])
         print("📡 [MQTT] Connecté et abonné aux topics.", flush=True)
     else:
@@ -640,11 +637,6 @@ def on_connect(client, userdata, flags, reason_code, properties):
 
 def on_disconnect(client, userdata, disconnect_flags, reason_code, properties):
     print(f"⚠️ [MQTT] Déconnecté (code: {reason_code}). Reconnexion auto...", flush=True)
-
-client = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
-client.on_connect = on_connect
-client.on_disconnect = on_disconnect
-client.on_message = on_message
 
 client = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
 client.on_connect = on_connect
@@ -668,5 +660,5 @@ if not connecte:
     exit(1)
 
 threading.Thread(target=worker_natacha, daemon=True).start()
-print(f"🚀 Natacha v33.13 en ligne. (DB: {CHROMA_DIR})")
+print(f"🚀 Natacha v33.14 en ligne. (DB: {CHROMA_DIR})")
 client.loop_forever()
