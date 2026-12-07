@@ -74,6 +74,10 @@ fi
 echo -e "${YELLOW}Ajout de l'utilisateur $CURRENT_USER au groupe 'audio'...${NC}"
 sudo usermod -aG audio "$CURRENT_USER"
 
+# Paquets système communs à tous les nœuds (télémétrie Wi-Fi et réseau pour l'agent)
+echo -e "${YELLOW}Installation des outils réseau communs (iw, iproute2)...${NC}"
+sudo apt update && sudo apt install -y iw iproute2
+
 # --- Fonction pour installer un service systemd utilisateur ---
 deploy_service() {
     local MODULE_PATH=$1    # ex: ear
