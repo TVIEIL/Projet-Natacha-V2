@@ -106,6 +106,7 @@ def get_wifi_et_internet():
 def publier_etat(client):
     etats = {srv: etat_service(srv, is_usr) for srv, is_usr in SERVICES_AUTORISES.items()}
     ip_wifi, wifi_dbm, wifi_pct, wifi_tx, internet_ok = get_wifi_et_internet()
+    reboot_requis = os.path.exists("/var/run/reboot-required")
     payload = json.dumps({
         "noeud": NOEUD,
         "online": True,
@@ -114,6 +115,7 @@ def publier_etat(client):
         "wifi_pct": wifi_pct,
         "wifi_tx": wifi_tx,
         "internet_ok": internet_ok,
+        "reboot_required": reboot_requis,
         "services": etats,
         "ts": int(time.time())
     })
@@ -164,6 +166,23 @@ def executer_ansible(client):
         }))
 
 
+def redemarrer_noeud(client):
+    if NOEUD == "cerveau-natacha":
+        context_saved_event.clear()
+        client.publish("natacha/system/save_context", "save")
+        context_saved_event.wait(timeout=4.0)
+
+    client.publish(TOPIC_ACK, json.dumps({
+        "noeud": NOEUD,
+        "service": "système",
+        "action": "reboot",
+        "ok": True,
+        "erreur": ""
+    }))
+    time.sleep(0.5)
+    subprocess.Popen(["sudo", "-n", "/sbin/shutdown", "-r", "now"])
+
+
 def sequence_extinction_cluster(client, save_ctx=True):
     if save_ctx:
         context_saved_event.clear()
@@ -186,10 +205,11 @@ def sequence_extinction_cluster(client, save_ctx=True):
 def on_connect(client, userdata, flags, rc, properties=None):
     client.subscribe(TOPIC_CMD)
     client.subscribe("natacha/system/shutdown_node")
+    if NOEUD in ("mqtt-kiwix", "cerveau-natacha"):
+        client.subscribe("natacha/system/context_saved")
     if NOEUD == "mqtt-kiwix":
         client.subscribe("natacha/cluster/ansible")
         client.subscribe("natacha/cluster/shutdown")
-        client.subscribe("natacha/system/context_saved")
     publier_etat(client)
 
 
@@ -197,7 +217,7 @@ def on_message(client, userdata, msg):
     try:
         topic = msg.topic
 
-        if topic == "natacha/system/context_saved" and NOEUD == "mqtt-kiwix":
+        if topic == "natacha/system/context_saved" and NOEUD in ("mqtt-kiwix", "cerveau-natacha"):
             context_saved_event.set()
             return
 
@@ -220,9 +240,13 @@ def on_message(client, userdata, msg):
 
         if topic == TOPIC_CMD:
             data = json.loads(msg.payload.decode())
-            service = data.get("service")
             action = data.get("action")
 
+            if action == "reboot":
+                threading.Thread(target=redemarrer_noeud, args=(client,), daemon=True).start()
+                return
+
+            service = data.get("service")
             if service not in SERVICES_AUTORISES or action not in {"start", "stop", "restart"}:
                 return
 
@@ -254,6 +278,7 @@ client.will_set(
         "wifi_pct": None,
         "wifi_tx": None,
         "internet_ok": False,
+        "reboot_required": False,
         "services": {}
     }),
     retain=True

@@ -77,6 +77,15 @@
             color: #64B5F6; font-weight: bold; border-bottom: 1px solid #1a1a1a;
             padding-bottom: 6px; margin-bottom: 8px; font-size: 14px;
         }
+        .node-reboot-btn {
+            background: #1a1200; color: #FF9800; border: 1px solid #FF9800;
+            border-radius: 3px; cursor: pointer; padding: 2px 6px; font-size: 11px; margin-left: 6px;
+        }
+        .node-reboot-btn:hover { background: #FF9800; color: #000; }
+        .reboot-badge {
+            color: #FF9800; font-size: 10px; border: 1px solid #FF9800;
+            padding: 1px 4px; border-radius: 3px; margin-left: 5px;
+        }
         .service-row {
             display: flex; justify-content: space-between; align-items: center;
             padding: 5px 6px; margin-bottom: 5px; background: #050505;
@@ -325,6 +334,15 @@
             appendMessage(`natacha/systeme/${noeud}/cmd`, `⚙️ Action "${action}" envoyée à ${service}...`);
         }
 
+        function rebootNode(noeud) {
+            if (!client || !client.isConnected()) { alert("Erreur : Non connecté au broker MQTT !"); return; }
+            if (!confirm(`Redémarrer le nœud "${noeud}" maintenant ?`)) return;
+            const message = new Paho.Message(JSON.stringify({ action: "reboot" }));
+            message.destinationName = `natacha/systeme/${noeud}/cmd`;
+            client.send(message);
+            appendMessage(`natacha/systeme/${noeud}/cmd`, `🔄 Demande de redémarrage envoyée à ${noeud}...`);
+        }
+
         function renderNodesGrid() {
             const grid = document.getElementById("nodes-grid");
             const badge = document.getElementById("cluster-online-badge");
@@ -357,7 +375,13 @@
                 const wanHtml = ipWifi
                     ? `<div style="font-size:11px; color:#00E5FF; margin:-4px 0 8px 0;">📶 Wi-Fi : ${ipWifi}${sigHtml} &nbsp;${netBadge}</div>`
                     : `<div style="font-size:11px; color:#666; margin:-4px 0 8px 0;">📶 Wi-Fi : Non connecté &nbsp;${netBadge}</div>`;
-                grid.innerHTML += `<div class="node-card ${isOnline ? '' : 'offline'}"><div class="node-header"><span>🖥️ ${escapeHtml(noeud)}</span><span style="font-size:11px; color:${isOnline ? '#00FF66' : '#FF3B30'};">${isOnline ? 'EN LIGNE' : 'HORS LIGNE'}</span></div>${wanHtml}${servicesHtml}</div>`;
+                const rebootBadge = (isOnline && data.reboot_required)
+                    ? `<span class="reboot-badge" title="Redémarrage système requis">⚠️ REBOOT</span>`
+                    : "";
+                const rebootBtn = isOnline
+                    ? `<button class="node-reboot-btn" onclick="rebootNode('${noeud}')" title="Redémarrer la machine ${noeud}">🔄</button>`
+                    : "";
+                grid.innerHTML += `<div class="node-card ${isOnline ? '' : 'offline'}"><div class="node-header"><span>🖥️ ${escapeHtml(noeud)}${rebootBadge}</span><span><span style="font-size:11px; color:${isOnline ? '#00FF66' : '#FF3B30'};">${isOnline ? 'EN LIGNE' : 'HORS LIGNE'}</span>${rebootBtn}</span></div>${wanHtml}${servicesHtml}</div>`;
             });
         }
 
