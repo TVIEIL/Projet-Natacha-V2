@@ -346,8 +346,17 @@
                     }
                 }
                 const ipWifi = data.ip_wifi ? escapeHtml(data.ip_wifi) : null;
+                let sigHtml = "";
+                if (data.wifi_dbm !== null && data.wifi_dbm !== undefined) {
+                    const pct = data.wifi_pct ?? 0;
+                    const sigColor = pct >= 70 ? "#00FF66" : (pct >= 45 ? "#FF9800" : "#FF3B30");
+                    const txInfo = data.wifi_tx ? ` • ${escapeHtml(data.wifi_tx)}` : "";
+                    sigHtml = ` <span style="color:${sigColor}; font-weight:bold;">(${data.wifi_dbm} dBm • ${pct}%${txInfo})</span>`;
+                }
                 const netBadge = data.internet_ok ? `<span style="color:#00FF66;">● 1.1.1.1 OK</span>` : `<span style="color:#FF3B30;">● Hors Net</span>`;
-                const wanHtml = ipWifi ? `<div style="font-size:11px; color:#00E5FF; margin:-4px 0 8px 0;">📶 Wi-Fi : ${ipWifi} &nbsp;${netBadge}</div>` : `<div style="font-size:11px; color:#666; margin:-4px 0 8px 0;">📶 Wi-Fi : Non connecté &nbsp;${netBadge}</div>`;
+                const wanHtml = ipWifi
+                    ? `<div style="font-size:11px; color:#00E5FF; margin:-4px 0 8px 0;">📶 Wi-Fi : ${ipWifi}${sigHtml} &nbsp;${netBadge}</div>`
+                    : `<div style="font-size:11px; color:#666; margin:-4px 0 8px 0;">📶 Wi-Fi : Non connecté &nbsp;${netBadge}</div>`;
                 grid.innerHTML += `<div class="node-card ${isOnline ? '' : 'offline'}"><div class="node-header"><span>🖥️ ${escapeHtml(noeud)}</span><span style="font-size:11px; color:${isOnline ? '#00FF66' : '#FF3B30'};">${isOnline ? 'EN LIGNE' : 'HORS LIGNE'}</span></div>${wanHtml}${servicesHtml}</div>`;
             });
         }
@@ -385,6 +394,16 @@
 
             client.onMessageArrived = (message) => {
                 let topic = message.destinationName, payloadStr = message.payloadString;
+                if (topic.startsWith("natacha/systeme/") && topic.endsWith("/ack")) {
+                    try {
+                        const ack = JSON.parse(payloadStr);
+                        const msgAck = ack.ok
+                            ? `✅ ${ack.noeud} : ${ack.service} -> ${ack.action} OK`
+                            : `❌ ${ack.noeud} : ${ack.service} -> ${ack.action} ÉCHEC (${ack.erreur || "erreur"})`;
+                        appendMessage(topic, msgAck);
+                    } catch (e) {}
+                    return;
+                }
                 if (topic === "natacha/cluster/ansible/status") {
                     try {
                         const st = JSON.parse(payloadStr), btn = document.getElementById("btn-ansible");

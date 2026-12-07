@@ -34,6 +34,7 @@ SERVICES_PAR_NOEUD = {
 SERVICES_AUTORISES = dict(SERVICES_PAR_NOEUD.get(NOEUD, []))
 TOPIC_STATUS = f"natacha/systeme/{NOEUD}/status"
 TOPIC_CMD = f"natacha/systeme/{NOEUD}/cmd"
+TOPIC_ACK = f"natacha/systeme/{NOEUD}/ack"
 
 context_saved_event = threading.Event()
 
@@ -45,7 +46,12 @@ def etat_service(service, is_user):
 
 
 def get_wifi_et_internet():
+    wlan_iface = None
     ip_wifi = None
+    wifi_dbm = None
+    wifi_pct = None
+    wifi_tx = None
+
     try:
         res = subprocess.run(["ip", "-4", "-br", "addr"], capture_output=True, text=True, timeout=2)
         for line in res.stdout.splitlines():
@@ -53,10 +59,39 @@ def get_wifi_et_internet():
             if len(parts) >= 3 and parts[0].startswith("wl"):
                 m = re.search(r'(\d+\.\d+\.\d+\.\d+)', parts[2])
                 if m:
+                    wlan_iface = parts[0]
                     ip_wifi = m.group(1)
                     break
     except Exception:
         pass
+
+    if wlan_iface:
+        try:
+            res_iw = subprocess.run(["iw", "dev", wlan_iface, "link"], capture_output=True, text=True, timeout=2)
+            m_sig = re.search(r'signal:\s*(-?\d+)\s*dBm', res_iw.stdout)
+            if m_sig:
+                wifi_dbm = int(m_sig.group(1))
+            m_tx = re.search(r'tx bitrate:\s*([0-9.]+\s*[MG]Bit/s)', res_iw.stdout)
+            if m_tx:
+                wifi_tx = m_tx.group(1)
+        except Exception:
+            pass
+
+        if wifi_dbm is None:
+            try:
+                with open("/proc/net/wireless", "r") as f:
+                    for line in f:
+                        if wlan_iface in line:
+                            cols = line.split()
+                            if len(cols) >= 4:
+                                val = float(cols[3].rstrip("."))
+                                wifi_dbm = int(val - 256) if val > 0 else int(val)
+                                break
+            except Exception:
+                pass
+
+        if wifi_dbm is not None:
+            wifi_pct = max(0, min(100, int(round((wifi_dbm + 90) * 100 / 60))))
 
     ping_ok = False
     try:
@@ -65,16 +100,19 @@ def get_wifi_et_internet():
     except Exception:
         pass
 
-    return ip_wifi, ping_ok
+    return ip_wifi, wifi_dbm, wifi_pct, wifi_tx, ping_ok
 
 
 def publier_etat(client):
     etats = {srv: etat_service(srv, is_usr) for srv, is_usr in SERVICES_AUTORISES.items()}
-    ip_wifi, internet_ok = get_wifi_et_internet()
+    ip_wifi, wifi_dbm, wifi_pct, wifi_tx, internet_ok = get_wifi_et_internet()
     payload = json.dumps({
         "noeud": NOEUD,
         "online": True,
         "ip_wifi": ip_wifi,
+        "wifi_dbm": wifi_dbm,
+        "wifi_pct": wifi_pct,
+        "wifi_tx": wifi_tx,
         "internet_ok": internet_ok,
         "services": etats,
         "ts": int(time.time())
@@ -190,7 +228,14 @@ def on_message(client, userdata, msg):
 
             is_user = SERVICES_AUTORISES[service]
             cmd = ["systemctl", "--user", action, service] if is_user else ["sudo", "systemctl", action, service]
-            subprocess.run(cmd, check=False)
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            client.publish(TOPIC_ACK, json.dumps({
+                "noeud": NOEUD,
+                "service": service,
+                "action": action,
+                "ok": res.returncode == 0,
+                "erreur": res.stderr.strip()
+            }))
             time.sleep(1)
             publier_etat(client)
 
@@ -201,7 +246,16 @@ def on_message(client, userdata, msg):
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
 client.will_set(
     TOPIC_STATUS,
-    json.dumps({"noeud": NOEUD, "online": False, "ip_wifi": None, "internet_ok": False, "services": {}}),
+    json.dumps({
+        "noeud": NOEUD,
+        "online": False,
+        "ip_wifi": None,
+        "wifi_dbm": None,
+        "wifi_pct": None,
+        "wifi_tx": None,
+        "internet_ok": False,
+        "services": {}
+    }),
     retain=True
 )
 client.on_connect = on_connect
