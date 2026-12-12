@@ -74,9 +74,25 @@ fi
 echo -e "${YELLOW}Ajout de l'utilisateur $CURRENT_USER au groupe 'audio'...${NC}"
 sudo usermod -aG audio "$CURRENT_USER"
 
-# Paquets système communs à tous les nœuds (télémétrie Wi-Fi et réseau pour l'agent)
-echo -e "${YELLOW}Installation des outils réseau communs (iw, iproute2)...${NC}"
-sudo apt update && sudo apt install -y iw iproute2
+# Paquets système communs à tous les nœuds (réseau, montage NFS NAS, outils de sauvegarde)
+echo -e "${YELLOW}Installation des outils système communs (iw, iproute2, nfs-common, zstd, rsync, sqlite3)...${NC}"
+sudo apt update && sudo apt install -y iw iproute2 nfs-common zstd rsync sqlite3
+
+# --- Configuration du montage NFS résilient vers nas-natacha (192.168.1.130) ---
+NAS_IP="192.168.1.130"
+NAS_EXPORT="/srv/nas"
+NAS_MOUNT="/mnt/nas"
+
+if ! hostname -I | grep -qw "$NAS_IP"; then
+    echo -e "${YELLOW}Configuration du montage NFS vers nas-natacha ($NAS_IP)...${NC}"
+    sudo mkdir -p "$NAS_MOUNT"
+    FSTAB_ENTRY="${NAS_IP}:${NAS_EXPORT} ${NAS_MOUNT} nfs defaults,_netdev,nofail,soft,timeo=30,retrans=2 0 0"
+    if ! grep -qF "${NAS_IP}:${NAS_EXPORT}" /etc/fstab; then
+        echo "$FSTAB_ENTRY" | sudo tee -a /etc/fstab > /dev/null
+        echo -e "${GREEN}Entrée ajoutée dans /etc/fstab.${NC}"
+    fi
+    sudo mount -a 2>/dev/null || echo -e "${YELLOW}NAS hors ligne ou injoignable pour le moment (montage ignoré sans erreur).${NC}"
+fi
 
 # --- Fonction pour installer un service systemd utilisateur ---
 deploy_service() {
@@ -105,6 +121,73 @@ deploy_service() {
     systemctl --user daemon-reload
     systemctl --user enable "$SERVICE_NAME.service"
     echo -e "${GREEN}Service $SERVICE_NAME configuré et activé pour l'utilisateur $CURRENT_USER !${NC}"
+}
+
+# --- Fonction pour installer les timers de sauvegarde NAS ---
+deploy_backup_timers() {
+    local INCLUDE_CHROMA=$1  # "yes" pour le Cerveau, "no" pour les autres nœuds
+    mkdir -p "$HOME/.config/systemd/user"
+    chmod +x "$PROJECT_ROOT/scripts/"*.sh 2>/dev/null || true
+
+    # Sauvegarde code & configuration (tous les nœuds)
+    cat <<EOF > "$HOME/.config/systemd/user/natacha-backup-config.service"
+[Unit]
+Description=Sauvegarde résiliente du code et des configs vers nas-natacha
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=$PROJECT_ROOT/scripts/backup_config_nas.sh
+EOF
+
+    cat <<EOF > "$HOME/.config/systemd/user/natacha-backup-config.timer"
+[Unit]
+Description=Planification quotidienne de la sauvegarde code/config
+
+[Timer]
+OnCalendar=*-*-* 03:45:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+    systemctl --user daemon-reload
+    systemctl --user enable --now natacha-backup-config.timer
+
+    # Sauvegarde ChromaDB (Cerveau uniquement)
+    if [[ "$INCLUDE_CHROMA" == "yes" ]]; then
+        cat <<EOF > "$HOME/.config/systemd/user/natacha-backup-chroma.service"
+[Unit]
+Description=Sauvegarde résiliente de ChromaDB vers nas-natacha
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=$PROJECT_ROOT/scripts/backup_chroma_nas.sh
+EOF
+
+        cat <<EOF > "$HOME/.config/systemd/user/natacha-backup-chroma.timer"
+[Unit]
+Description=Planification quotidienne de la sauvegarde ChromaDB
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+        systemctl --user daemon-reload
+        systemctl --user enable --now natacha-backup-chroma.timer
+    fi
+
+    echo -e "${GREEN}Timers de sauvegarde NAS configurés et activés !${NC}"
 }
 
 # --- Fonction pour installer un service systemd système (/etc/systemd/system) ---
@@ -163,6 +246,7 @@ case $choice in
 
         deploy_service "ear" "oreille_natacha"
         deploy_service "ear" "gstream_natacha"
+        deploy_backup_timers "no"
         ;;
 
     2)
@@ -173,6 +257,7 @@ case $choice in
 
         deploy_service "brain" "cerveau_natacha"
         deploy_service "brain" "natacha-brain"
+        deploy_backup_timers "yes"
         echo -e "${YELLOW}Nota : Pensez à compiler llama.cpp dans ~/llama.cpp et télécharger Mistral-Nemo-Instruct-2407-Q4_K_M.gguf dans ~/modeles_natacha.${NC}"
         ;;
 
@@ -183,6 +268,7 @@ case $choice in
         "$HOME/miniconda3/envs/bouche_natacha/bin/pip" install -r "$PROJECT_ROOT/modules/mouth/requirements.txt"
 
         deploy_service "mouth" "bouche_natacha"
+        deploy_backup_timers "no"
         ;;
 
     4)
@@ -252,6 +338,7 @@ EOF
         # 7. Installation des services système natifs Kiwix et Dashboard
         deploy_system_service "mqtt-kiwix" "kiwix"
         deploy_system_service "mqtt-kiwix" "natacha-dashboard"
+        deploy_backup_timers "no"
 
         echo -e "${GREEN}Hub configuré : Mosquitto (Docker), Kiwix et Dashboard HTTPS démarrés !${NC}"
         ;;
