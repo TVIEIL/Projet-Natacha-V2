@@ -371,7 +371,7 @@ def traiter_question(question, client_mqtt):
 
     # --- 5. CONFIGURATION DU STYLE ET DU PROMPT (Compatible Mistral-Nemo) ---
     intro = ""
-    veut_detail = any(mot in q_low for mot in ["lit", "lis", "détaille", "explique", "wiki", "recherche", "trouve"])
+    veut_detail = bool(contexte_actualites) or any(mot in q_low for mot in ["lit", "lis", "détaille", "explique", "wiki", "recherche", "trouve"])
     consigne_longueur = "Développe largement ta réponse en citant les détails des données de référence." if veut_detail else "Sois concise et naturelle."
 
     if est_le_maitre:
@@ -393,7 +393,7 @@ def traiter_question(question, client_mqtt):
     elif veut_wiki:
         bloc_contexte += "NOTE KIWIX : Aucun article correspondant n'a été trouvé dans l'encyclopédie locale. Dis simplement que tu n'as pas trouvé cette page dans Kiwix, sans inventer.\n"
 
-    if souvenirs_perso and est_question_perso:
+    if souvenirs_perso and est_question_perso and not contexte_actualites:
         bloc_contexte += f"### SOUVENIRS PERSONNELS (CHROMA) :\n{souvenirs_perso}\n--------------------------\n"
         bloc_contexte += "NOTE TECHNIQUE : ChromaDB est ta base de mémoire sémantique contenant les SEULS faits réels sur l'utilisateur.\n"
         bloc_contexte += "- RECHERCHE OBLIGATOIRE : Pour les questions sur la famille, les parents ou les proches de l'utilisateur, utilise UNIQUEMENT les informations écrites dans 'SOUVENIRS PERSONNELS'.\n"
@@ -415,7 +415,9 @@ def traiter_question(question, client_mqtt):
         f"- Conduite : Parle comme une amie. Reste TRÈS naturelle. {consigne_longueur}\n"
     )
 
-    if intro:
+    if contexte_actualites:
+        prompt += "Résume directement et naturellement les actualités du jour fournies ci-dessus en présentant chaque fait marquant, sans demander à l'utilisateur de choisir un sujet, sans préfixe ni signature.\n"
+    elif intro:
         prompt += f"Commence directement ta réponse par : {intro}\n"
     else:
         prompt += "Réponds directement à la question de manière brève, chaleureuse et amicale, sans préfixe ni signature.\n"

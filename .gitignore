@@ -31,3 +31,12 @@ Thumbs.db
 *.gguf
 *.bin
 models/
+*.env
+memoire_chroma/
+__pycache__/
+*.pyc
+*.wav
+*.mp3
+*.tar.zst
+*.sqlite3*
+*.bak
