@@ -194,9 +194,16 @@ def extraire_connaissance_wiki(question):
     
     q_propre = re.sub(r'[^\w\s]', ' ', question.lower())
     mots = [m for m in q_propre.split() if len(m) > 2]
-    stop_words = ["natacha", "wiki", "kiwix", "cherche", "article", "lit", "lis", "stp", "sur", "moi", "peux", "dire"]
+    stop_words = {
+        "natacha", "wiki", "kiwix", "cherche", "recherche", "article", "page",
+        "lit", "lis", "lire", "stp", "plaît", "plait", "merci", "bonjour", "salut",
+        "sur", "moi", "peux", "peux-tu", "dire", "donne", "explique", "parle",
+        "raconte", "résume", "resume", "quel", "quelle", "quels", "quelles",
+        "quand", "comment", "pourquoi", "quoi", "est", "sont", "une", "des",
+        "les", "aux", "dans", "avec", "pour", "par", "que", "qui", "elle", "lui"
+    }
     mots_filtres = [m for m in mots if m not in stop_words]
-    recherche = " ".join(mots_filtres[-2:]) if mots_filtres else question
+    recherche = " ".join(mots_filtres[:3]) if mots_filtres else question
     
     try:
         search_url = f"{KIWIX_URL}/search?content={NOM_LIVRE_KIWIX}&pattern={urllib.parse.quote(recherche)}"
