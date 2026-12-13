@@ -350,24 +350,48 @@ def traiter_question(question, client_mqtt):
             print(f"⚠️ Erreur Récupération Chroma Perso : {e}")
 
     if q_vec is not None and veut_chercher_news:
-        try:
-            res_exp = coll_exp.query(query_embeddings=[q_vec], n_results=50, where_document={"$contains": f"ACTU {date_formatee}"})
-            brutes = [str(doc) for doc in res_exp['documents'][0] if doc] if res_exp['documents'] else []
+      try:
+        res_exp = coll_exp.query(
+            query_embeddings=[q_vec],
+            n_results=50,
+            where_document={"$contains": f"ACTU {date_formatee}"},
+        )
+        brutes = (
+            [str(doc) for doc in res_exp["documents"][0] if doc]
+            if res_exp["documents"]
+            else []
+        )
 
-            if not brutes:
-                toutes_les_news = coll_exp.get()
-                brutes = [str(doc) for doc in toutes_les_news['documents'] if doc and date_formatee in str(doc)]
+        if not brutes:
+          toutes_les_news = coll_exp.get()
+          brutes = [
+              str(doc)
+              for doc in toutes_les_news["documents"]
+              if doc and date_formatee in str(doc)
+          ]
 
-            actualites_filtrees = []
-            for doc in brutes[:5]:
-                txt_propre = html.unescape(doc).replace("«", '"').replace("»", '"').replace("’", "'").replace("&#160;", " ")
-                actualites_filtrees.append(txt_propre)
+        # 1. Nettoyage HTML sur toutes les dépêches candidates
+        nettoyees = [
+            html.unescape(doc)
+            .replace("«", '"')
+            .replace("»", '"')
+            .replace("’", "'")
+            .replace("&#160;", " ")
+            for doc in brutes
+        ]
 
-            contexte_actualites = "\n".join(actualites_filtrees)
-            if actualites_filtrees:
-                print(f"  [OK] {len(actualites_filtrees)} news prêtes pour le {date_formatee}.")
-        except Exception as e:
-            print(f"⚠️ Erreur Récupération Actus : {e}")
+        # 2. Déduplication des sujets identiques puis sélection des 5 meilleures uniques
+        actualites_filtrees = dedupli_contexte(nettoyees)[:5]
+
+        contexte_actualites = "\n".join(actualites_filtrees)
+        if actualites_filtrees:
+          print(
+              f"  [OK] {len(actualites_filtrees)} news uniques prêtes pour le"
+              f" {date_formatee}."
+          )
+      except Exception as e:
+        print(f"⚠️ Erreur Récupération Actus : {e}")
+        
 
     # --- 5. CONFIGURATION DU STYLE ET DU PROMPT (Compatible Mistral-Nemo) ---
     intro = ""
@@ -549,6 +573,37 @@ def traiter_question(question, client_mqtt):
 
     except Exception as e:
         print(f"❌ Erreur critique LLM : {e}")
+
+def _mots_cles(texte: str) -> set[str]:
+  # Garde uniquement les mots significatifs (> 4 lettres, sans ponctuation)
+  return {m for m in re.findall(r"\b[a-zà-ÿ]{5,}\b", texte.lower())}
+
+
+def dedupli_contexte(
+    articles: list[str], seuil_similarite: float = 0.40
+) -> list[str]:
+  """Élimine les dépêches qui traitent du même sujet (ex: Serbie / explosion / deuil)."""
+  retenus = []
+  signatures = []
+
+  for art in articles:
+    mots = _mots_cles(art)
+    if not mots:
+      continue
+
+    est_doublon = False
+    for sig in signatures:
+      intersection = len(mots & sig)
+      union = len(mots | sig)
+      if union > 0 and (intersection / union) >= seuil_similarite:
+        est_doublon = True
+        break
+
+    if not est_doublon:
+      retenus.append(art)
+      signatures.append(mots)
+
+  return retenus
 
 
 # ==============================================================================
