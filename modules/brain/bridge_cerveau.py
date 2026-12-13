@@ -344,7 +344,7 @@ def traiter_question(question, client_mqtt):
                 ]
                 if secours_famille:
                     liste_finale = list(set((souvenirs_perso.split("\n") if souvenirs_perso else []) + secours_famille))
-                    souvenirs_perso = "\n".join(liste_finale[:6])
+                    souvenirs_perso = "\n".join(liste_finale[:15])
                     print(f"  [OK] {len(secours_famille)} souvenirs personnels sécurisés.")
         except Exception as e:
             print(f"⚠️ Erreur Récupération Chroma Perso : {e}")
@@ -482,7 +482,7 @@ def traiter_question(question, client_mqtt):
                     "[/INST]",
                     "Interlocuteur:",
                     "SYSTEME:",
-                    PRENOM_MAITRE + ":"
+                    "###FIN###"
                 ]
             }
 
