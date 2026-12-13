@@ -441,6 +441,9 @@ def traiter_question(question, client_mqtt):
 
     if contexte_actualites:
         prompt += "Résume directement et naturellement les actualités du jour fournies ci-dessus en présentant chaque fait marquant, sans demander à l'utilisateur de choisir un sujet, sans préfixe ni signature.\n"
+    elif savoir_physique:
+        prefixe_intro = f"Commence directement ta réponse par : {intro} " if intro else ""
+        prompt += f"{prefixe_intro}Synthétise et développe clairement les données de référence Kiwix fournies ci-dessus pour répondre à la question, sans préfixe ni signature.\n"
     elif intro:
         prompt += f"Commence directement ta réponse par : {intro}\n"
     else:
