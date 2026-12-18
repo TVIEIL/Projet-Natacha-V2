@@ -160,6 +160,17 @@
         <button id="mic-btn" class="retro-btn" onclick="toggleDictee()" title="Dictée vocale (Mobile/PC)">🎙️ Dicter</button>
         <button id="send-btn" class="retro-btn" onclick="sendQuestion()">Envoyer</button>
     </div>
+    
+        {% if dashboard_modules %}
+    <div class="modules-menu">
+        <span class="modules-label">🧩 MODULES :</span>
+        {% for mod in dashboard_modules %}
+            <a href="/modules/{{ mod.id }}/" class="module-btn" title="{{ mod.description }}">
+                <span>{{ mod.icon }}</span> {{ mod.name }}
+            </a>
+        {% endfor %}
+    </div>
+    {% endif %}
 
     <div class="cluster-header" onclick="toggleSupervision()">
         <div class="cluster-title">
