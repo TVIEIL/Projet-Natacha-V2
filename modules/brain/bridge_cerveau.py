@@ -639,9 +639,59 @@ def worker_natacha():
         except Exception as e: print(f"❌ Erreur Worker : {e}")
         finally: file_questions.task_done()
 
+
+            
+def handle_module_llm_request(client, module_id: str, payload_str: str):
+    req_id = None
+    t0 = time.monotonic()
+    try:
+        req = json.loads(payload_str)
+        req_id = req.get("request_id")
+        body = {
+            "model": req.get("model", "local-model"),
+            "messages": [
+                {"role": "system", "content": req.get("system_prompt", "")},
+                {"role": "user", "content": req.get("user_prompt", "")},
+            ],
+            "temperature": req.get("temperature", 0.3),
+            "max_tokens": req.get("max_tokens", 90),
+        }
+        if req.get("json_mode"):
+            body["response_format"] = {"type": "json_object"}
+
+        with verrou_natacha:
+            t_lock = time.monotonic()
+            resp = requests.post(URL_SERVEUR, json=body, timeout=(10, 90))
+            resp.raise_for_status()
+            content = resp.json()["choices"][0]["message"]["content"]
+
+        print(
+            f"✅ [MODULE {module_id}] OK en {time.monotonic() - t0:.1f}s "
+            f"(attente lock: {t_lock - t0:.1f}s)",
+            flush=True,
+        )
+        out = {"request_id": req_id, "ok": True, "content": content}
+    except Exception as e:
+        print(f"❌ [MODULE {module_id}] Erreur LLM ({time.monotonic() - t0:.1f}s) : {e}", flush=True)
+        out = {"request_id": req_id, "ok": False, "error": str(e)}
+
+    client.publish(f"natacha/modules/{module_id}/llm_response", json.dumps(out))
+
+
+
+
 def on_message(client, userdata, msg):
     global oeil_statut, oeil_veste, oeil_emotion, en_traitement, buffer_oeil
     p = msg.payload.decode()
+
+    if msg.topic.startswith("natacha/modules/") and msg.topic.endswith("/llm_request"):
+        module_id = msg.topic.split("/")[2]
+        threading.Thread(
+            target=handle_module_llm_request,
+            args=(client, module_id, p),
+            daemon=True,
+        ).start()
+        return
 
     if msg.topic == "natacha/system/save_context":
         ok = sauvegarder_contexte(historique_chat)
@@ -653,28 +703,29 @@ def on_message(client, userdata, msg):
 
     if msg.topic == TOPIC_OEIL_DETECTION and OEIL_ACTIF:
         try:
-            d = json.loads(msg.payload.decode())
+            d = json.loads(p)
             if en_traitement:
                 buffer_oeil = d
             else:
                 oeil_statut, oeil_veste, oeil_emotion = d.get("statut"), d.get("couleur_vetement"), d.get("emotion")
-        except: 
+        except:
             pass
         return
-    
+
     action = None
-    if msg.topic == TOPIC_QUESTION: 
+    if msg.topic == TOPIC_QUESTION:
         action = ("QUESTION", p)
-    elif msg.topic == TOPIC_APPRENDRE: 
+    elif msg.topic == TOPIC_APPRENDRE:
         action = ("APPRENDRE", p)
-    elif msg.topic == TOPIC_RAZ and p == "CONFIRM_RAZ": 
+    elif msg.topic == TOPIC_RAZ and p == "CONFIRM_RAZ":
         action = ("RAZ", None)
-    
+
     if action:
-        try: 
+        try:
             file_questions.put(action, block=False)
-        except queue.Full: 
+        except queue.Full:
             print("\n⚠️ [DÉBORDEMENT] File MQTT saturée : message ignoré.")
+
 
 # ==============================================================================
 # 6. LANCEMENT
@@ -696,7 +747,8 @@ def on_connect(client, userdata, flags, reason_code, properties):
             (TOPIC_APPRENDRE, 0),
             (TOPIC_RAZ, 0),
             (TOPIC_OEIL_DETECTION, 0),
-            ("natacha/system/save_context", 0)
+            ("natacha/system/save_context", 0),
+            ("natacha/modules/+/llm_request",0)
         ])
         print("📡 [MQTT] Connecté et abonné aux topics.", flush=True)
     else:
