@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>⚓ Bataille Navale — Natacha</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ship: #475569;
+      --miss: #1e3a5f;
+      --hit: #f97316;
+      --sunk: #dc2626;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      max-width: 1100px;
+      margin: 0 auto 20px auto;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .topbar h1 { margin: 0; font-size: 1.4rem; }
+    .btn {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn-secondary {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .dialogue-box {
+      max-width: 1100px;
+      margin: 0 auto 20px auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 14px 18px;
+    }
+
+    .dialogue-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    #natacha-comment {
+      font-size: 1.05rem;
+      margin: 0;
+      min-height: 1.4em;
+    }
+
+    .thinking {
+      color: var(--accent);
+      font-style: italic;
+    }
+
+    .boards-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 24px;
+      max-width: 1100px;
+      margin: 0 auto 20px auto;
+    }
+
+    .board-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .board-card h2 {
+      margin: 0 0 6px 0;
+      font-size: 1.1rem;
+    }
+
+    .fleet-status {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      min-height: 1.2em;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 26px repeat(10, 1fr);
+      gap: 3px;
+      user-select: none;
+    }
+
+    .grid-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .cell {
+      aspect-ratio: 1 / 1;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      font-weight: 700;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+
+    .cell.clickable { cursor: pointer; }
+    .cell.clickable:hover {
+      border-color: var(--accent);
+      transform: scale(1.06);
+    }
+
+    .cell.ship { background: var(--ship); }
+    .cell.miss { background: var(--miss); color: #93c5fd; }
+    .cell.hit  { background: var(--hit); color: #fff; }
+    .cell.sunk { background: var(--sunk); color: #fff; }
+
+    .grid.locked .cell.clickable {
+      pointer-events: none;
+      opacity: 0.7;
+    }
+
+    .bottom-panels {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+    }
+
+    details, .history-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    #natacha-notes {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      white-space: pre-wrap;
+    }
+
+    #history-list {
+      margin: 8px 0 0 0;
+      padding-left: 18px;
+      max-height: 160px;
+      overflow-y: auto;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+  </style>
+  <script src="/paho-mqtt.js"></script>
+</head>
+<body>
+
+  <div class="topbar">
+    <h1>⚓ Bataille Navale — Thierry vs Natacha</h1>
+    <div style="display:flex; gap:10px;">
+      <a href="/" class="btn btn-secondary">← Retour Dashboard</a>
+      <button id="btn-reset" class="btn">Nouvelle partie</button>
+    </div>
+  </div>
+
+  <div class="dialogue-box">
+    <div class="dialogue-header">
+      <span>💬 Natacha</span>
+      <span id="turn-badge">Tour 0</span>
+    </div>
+    <p id="natacha-comment">Chargement de la partie...</p>
+  </div>
+
+  <div class="boards-container">
+    <div class="board-card">
+      <h2>Ta flotte (tirs de Natacha)</h2>
+      <div id="player-fleet" class="fleet-status"></div>
+      <div id="player-grid" class="grid"></div>
+    </div>
+
+    <div class="board-card">
+      <h2>Grille de Natacha (clique pour tirer)</h2>
+      <div id="natacha-fleet" class="fleet-status"></div>
+      <div id="natacha-grid" class="grid"></div>
+    </div>
+  </div>
+
+  <div class="bottom-panels">
+    <div class="history-card">
+      <strong>📜 Historique des coups</strong>
+      <ul id="history-list"></ul>
+    </div>
+
+    <details>
+      <summary>🧠 Carnet de notes interne de Natacha (debug)</summary>
+      <div id="natacha-notes">Aucune note pour l'instant.</div>
+    </details>
+  </div>
+
+  <script>
+    const API_BASE = "/modules/bataille_navale/api";
+    const ROWS = ["A","B","C","D","E","F","G","H","I","J"];
+    const COLS = [1,2,3,4,5,6,7,8,9,10];
+    let isBusy = false;
+
+    function buildGrid(containerId, boardData, isEnemy, winner) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = "";
+
+      // Coin supérieur gauche vide + en-têtes colonnes 1..10
+      container.appendChild(document.createElement("div"));
+      COLS.forEach(c => {
+        const h = document.createElement("div");
+        h.className = "grid-header";
+        h.textContent = c;
+        container.appendChild(h);
+      });
+
+      const shipSet = new Set(boardData.ships || []);
+      const shots = boardData.shots || {};
+
+      ROWS.forEach(r => {
+        const rh = document.createElement("div");
+        rh.className = "grid-header";
+        rh.textContent = r;
+        container.appendChild(rh);
+
+        COLS.forEach(c => {
+          const coord = `${r}${c}`;
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          const shot = shots[coord];
+
+          if (shipSet.has(coord) && !shot) {
+            cell.classList.add("ship");
+          }
+
+          if (shot === "0") {
+            cell.classList.add("miss");
+            cell.textContent = "•";
+          } else if (shot === "1") {
+            cell.classList.add("hit");
+            cell.textContent = "💥";
+          } else if (shot === "X") {
+            cell.classList.add("sunk");
+            cell.textContent = "✕";
+          } else if (isEnemy && !winner) {
+            cell.classList.add("clickable");
+            cell.title = `Tirer en ${coord}`;
+            cell.addEventListener("click", () => fireAt(coord));
+          }
+
+          container.appendChild(cell);
+        });
+      });
+    }
+
+    function renderState(state) {
+      document.getElementById("turn-badge").textContent = state.winner
+        ? `🏆 Vainqueur : ${state.winner} (Tour ${state.turn})`
+        : `Tour ${state.turn}`;
+
+      const commentEl = document.getElementById("natacha-comment");
+      commentEl.classList.remove("thinking");
+      commentEl.textContent = state.comment || "";
+
+      document.getElementById("player-fleet").textContent =
+        "Restants : " + (state.player_board.remaining.join(", ") || "Aucun");
+      document.getElementById("natacha-fleet").textContent =
+        "Restants : " + (state.natacha_board.remaining.join(", ") || "Aucun");
+
+      buildGrid("player-grid", state.player_board, false, state.winner);
+      buildGrid("natacha-grid", state.natacha_board, true, state.winner);
+
+      document.getElementById("natacha-notes").textContent = state.natacha_notes || "";
+
+      const histEl = document.getElementById("history-list");
+      histEl.innerHTML = "";
+      [...(state.history || [])].reverse().forEach(line => {
+        const li = document.createElement("li");
+        li.textContent = line;
+        histEl.appendChild(li);
+      });
+    }
+
+    function setLocked(locked) {
+      isBusy = locked;
+      document.getElementById("natacha-grid").classList.toggle("locked", locked);
+      document.getElementById("btn-reset").disabled = locked;
+    }
+
+    async function loadState() {
+      const resp = await fetch(`${API_BASE}/state`);
+      const data = await resp.json();
+      renderState(data);
+    }
+
+    async function fireAt(coord) {
+      if (isBusy) return;
+      setLocked(true);
+
+      const commentEl = document.getElementById("natacha-comment");
+      commentEl.classList.add("thinking");
+      commentEl.textContent = `Tir en ${coord} envoyé... Natacha analyse la grille et prépare sa riposte...`;
+
+      try {
+        const resp = await fetch(`${API_BASE}/fire`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ coord })
+        });
+        const data = await resp.json();
+        if (data.valid) {
+          renderState(data);
+        } else {
+          commentEl.classList.remove("thinking");
+          commentEl.textContent = data.error || "Coup invalide.";
+        }
+      } catch (err) {
+        commentEl.classList.remove("thinking");
+        commentEl.textContent = "Erreur de communication avec le serveur.";
+      } finally {
+        setLocked(false);
+      }
+    }
+
+    document.getElementById("btn-reset").addEventListener("click", async () => {
+      if (isBusy) return;
+      const resp = await fetch(`${API_BASE}/reset`, { method: "POST" });
+      const data = await resp.json();
+      renderState(data);
+    });
+
+    loadState();
+  </script>
+  
+<script>
+(function initModuleAudio() {
+    if (typeof Paho === "undefined") {
+        console.error("[Audio] Paho non chargé (vérifie /paho-mqtt.js)");
+        return;
+    }
+    const host = window.location.hostname || "192.168.1.80";
+    const client = new Paho.Client(host, 9001, "natacha_mod_audio_" + Math.random().toString(16).slice(2, 8));
+    const queue = [];
+    let playing = false;
+
+    function playNext() {
+        if (playing || queue.length === 0) return;
+        playing = true;
+        const audio = new Audio("data:audio/wav;base64," + queue.shift());
+        audio.onended = () => { playing = false; playNext(); };
+        audio.onerror = (err) => { console.error("[Audio] Erreur lecture :", err); playing = false; playNext(); };
+        audio.play().catch((err) => { console.error("[Audio] Lecture bloquée :", err); playing = false; playNext(); });
+    }
+
+    client.onMessageArrived = (msg) => {
+        try {
+            const a = JSON.parse(msg.payloadString);
+            if (a.data) {
+                console.log("[Audio] WAV reçu :", a.filename || "audio.wav");
+                queue.push(a.data);
+                playNext();
+            }
+        } catch (e) {
+            console.error("[Audio] Erreur JSON :", e);
+        }
+    };
+
+    client.connect({
+        useSSL: true,
+        reconnect: true,
+        onSuccess: () => {
+            console.log("[Audio] Connecté à Mosquitto WSS (" + host + ":9001)");
+            client.subscribe("natacha/dashboard/audio");
+        },
+        onFailure: (err) => console.error("[Audio] Échec connexion MQTT :", err)
+    });
+})();
+</script>
+
+</body>
+</html>
+
