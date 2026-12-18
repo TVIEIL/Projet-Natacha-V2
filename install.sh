@@ -270,20 +270,23 @@ case $choice in
         deploy_service "mouth" "bouche_natacha"
         deploy_backup_timers "no"
         ;;
-
     4)
         echo -e "${GREEN}>>> Configuration HUB (MQTT / Kiwix / Dashboard)...${NC}"
+
+        # 0. Paquets système Hub (CLI MQTT, TLS, Flask)
+        sudo apt update && sudo apt install -y mosquitto-clients openssl python3-flask
 
         # 1. Vérification et installation de Docker pour Mosquitto
         if ! command -v docker &> /dev/null; then
             echo "Installation de Docker..."
-            sudo apt update && sudo apt install -y docker.io openssl
+            sudo apt update && sudo apt install -y docker.io
             sudo usermod -aG docker "$CURRENT_USER"
             sudo systemctl enable --now docker
         fi
 
-        # 2. Création des répertoires locaux
-        mkdir -p "$HOME/mqtt/config" "$HOME/mqtt/data" "$HOME/kiwix" "$HOME/natacha-dashboard" "$HOME/natacha_agent"
+        # 2. Création des répertoires locaux (alignés sur https_server.py et le dashboard)
+        mkdir -p "$HOME/mqtt/config" "$HOME/mqtt/data" "$HOME/mqtt/data/certs" \
+                 "$HOME/kiwix" "$HOME/natacha-dashboard/modules" "$HOME/natacha_agent"
 
         # 3. Génération automatique du fichier mosquitto.conf s'il n'existe pas
         if [ ! -f "$HOME/mqtt/config/mosquitto.conf" ]; then
@@ -313,19 +316,27 @@ EOF
           -v "$HOME/mqtt/data:/mosquitto/data" \
           eclipse-mosquitto
 
-        # 5. Copie des fichiers web du Dashboard + génération certificat HTTPS auto-signé si absent
+        # 5. Copie des fichiers web, chargeur Flask et modules du Dashboard
         cp "$PROJECT_ROOT/modules/mqtt-kiwix/index.html" "$HOME/natacha-dashboard/"
         cp "$PROJECT_ROOT/modules/mqtt-kiwix/paho-mqtt.js" "$HOME/natacha-dashboard/" 2>/dev/null || true
+        cp "$PROJECT_ROOT/modules/mqtt-kiwix/favicon.ico" "$HOME/natacha-dashboard/" 2>/dev/null || true
         cp "$PROJECT_ROOT/modules/mqtt-kiwix/https_server.py" "$HOME/natacha-dashboard/" 2>/dev/null || true
+        cp "$PROJECT_ROOT/modules/mqtt-kiwix/module_loader.py" "$HOME/natacha-dashboard/" 2>/dev/null || true
+        rsync -a --exclude='__pycache__' "$PROJECT_ROOT/modules/mqtt-kiwix/bataille_navale/" \
+              "$HOME/natacha-dashboard/modules/bataille_navale/" 2>/dev/null || true
         cp "$PROJECT_ROOT/modules/mqtt-kiwix/agent_services.py" "$HOME/natacha_agent/"
         chmod +x "$HOME/natacha_agent/agent_services.py"
 
-        if [ ! -f "$HOME/natacha-dashboard/cert.pem" ] || [ ! -f "$HOME/natacha-dashboard/key.pem" ]; then
+        # Certificats attendus par https_server.py (~/mqtt/data/certs/)
+        CERT_FILE="$HOME/mqtt/data/certs/natacha.crt"
+        KEY_FILE="$HOME/mqtt/data/certs/natacha.key"
+        if [ ! -f "$CERT_FILE" ] || [ ! -f "$KEY_FILE" ]; then
             echo "Génération d'un certificat SSL auto-signé pour le Dashboard HTTPS..."
             openssl req -x509 -newkey rsa:2048 -nodes \
-              -keyout "$HOME/natacha-dashboard/key.pem" \
-              -out "$HOME/natacha-dashboard/cert.pem" \
+              -keyout "$KEY_FILE" \
+              -out "$CERT_FILE" \
               -days 3650 -subj "/CN=natacha-dashboard"
+            chmod 600 "$KEY_FILE"
         fi
 
         # 6. Ouverture des ports UFW (1883, 9001, 8080, 8090)
@@ -342,6 +353,7 @@ EOF
 
         echo -e "${GREEN}Hub configuré : Mosquitto (Docker), Kiwix et Dashboard HTTPS démarrés !${NC}"
         ;;
+
 
     *)
         echo -e "${RED}Choix invalide.${NC}"
