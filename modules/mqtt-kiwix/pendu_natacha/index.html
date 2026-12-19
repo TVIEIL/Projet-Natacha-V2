@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pendu Natacha</title>
+<style>
+  :root {
+    --bg: #0a0a0a; --panel: #121814; --border: #233829;
+    --text: #e6f2ea; --muted: #8aa394; --neon: #39FF14; --ko: #ef4444; --ok: #22c55e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .btn { background: var(--panel); color: var(--neon); border: 1px solid rgba(57,255,20,.45); border-radius: 6px; padding: 8px 12px; text-decoration: none; cursor: pointer; font-weight: 600; }
+  .btn:hover:not(:disabled) { background: rgba(57,255,20,.12); border-color: var(--neon); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .grid-top { display: grid; grid-template-columns: 220px 1fr; gap: 14px; align-items: center; }
+  @media (max-width: 700px) { .grid-top { grid-template-columns: 1fr; } }
+  .word { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 2rem; letter-spacing: .35rem; text-align: center; color: var(--neon); min-height: 2.6rem; }
+  .meta { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; color: var(--muted); font-size: .92rem; margin-top: 8px; }
+  .natacha-box { border-left: 3px solid var(--neon); padding-left: 10px; margin-top: 12px; color: var(--text); }
+  .kbd { display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); gap: 6px; }
+  .key { background: #0d130f; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 10px 0; font-weight: 700; cursor: pointer; }
+  .key.ok { border-color: var(--ok); color: var(--ok); }
+  .key.ko { border-color: var(--ko); color: var(--ko); opacity: .55; }
+  select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h2 style="margin:0;color:var(--neon);">🪢 Pendu Natacha</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <select id="theme">
+        <option value="RF & Radio">RF & Radio</option>
+        <option value="Linux">Linux</option>
+        <option value="Électronique">Électronique</option>
+      </select>
+      <button class="btn" id="hint-btn" onclick="askNatacha('hint')">Indice Natacha (2)</button>
+      <button class="btn" onclick="newGame()">Nouvelle partie</button>
+      <a class="btn" href="/">← Retour Dashboard</a>
+    </div>
+  </div>
+
+  <div class="card grid-top">
+    <svg id="gallows" viewBox="0 0 180 170" width="100%" height="160">
+      <line x1="20" y1="158" x2="120" y2="158" stroke="#64748b" stroke-width="5"/>
+      <line x1="60" y1="158" x2="60" y2="16" stroke="#64748b" stroke-width="5"/>
+      <line x1="60" y1="16" x2="132" y2="16" stroke="#64748b" stroke-width="5"/>
+      <line x1="132" y1="16" x2="132" y2="38" stroke="#64748b" stroke-width="3"/>
+      <circle class="part" cx="132" cy="54" r="16" fill="none" stroke="#39FF14" stroke-width="3" display="none"/>
+      <line class="part" x1="132" y1="70" x2="132" y2="112" stroke="#39FF14" stroke-width="3" display="none"/>
+      <line class="part" x1="132" y1="82" x2="108" y2="102" stroke="#39FF14" stroke-width="3" display="none"/>
+      <line class="part" x1="132" y1="82" x2="156" y2="102" stroke="#39FF14" stroke-width="3" display="none"/>
+      <line class="part" x1="132" y1="112" x2="112" y2="142" stroke="#39FF14" stroke-width="3" display="none"/>
+      <line class="part" x1="132" y1="112" x2="152" y2="142" stroke="#39FF14" stroke-width="3" display="none"/>
+    </svg>
+    <div>
+      <div class="word" id="word"></div>
+      <div class="meta">
+        <span>Erreurs : <strong id="err">0</strong>/6</span>
+        <span>Victoires : <strong id="wins">0</strong></span>
+      </div>
+      <div class="natacha-box" id="natacha-msg">Natacha : Choisis une lettre. Je n'interviens que si tu sèches (ou si tu perds).</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="kbd" id="kbd"></div>
+  </div>
+</div>
+
+<script>
+const BANK = {
+  "RF & Radio": ["DOPPLER", "ANTENNE", "HYDROGENE", "PARABOLE", "AZIMUT", "MODULATION"],
+  "Linux": ["SYSTEMD", "JOURNALCTL", "DAEMON", "SOCKET", "SANDBOX", "PIPELINE"],
+  "Électronique": ["CONDENSATEUR", "AMPLIFICATEUR", "GERBER", "OSCILLATEUR", "MASSE", "SHUNT"]
+};
+const MAX_ERR = 6;
+let secret = "", guessed = new Set(), wrong = [], hintsLeft = 2, wins = 0, over = false;
+
+function currentPattern() {
+  return secret.split("").map(c => guessed.has(c) ? c : "_").join(" ");
+}
+
+function drawGallows() {
+  const parts = document.querySelectorAll("#gallows .part");
+  parts.forEach((el, i) => el.setAttribute("display", i < wrong.length ? "inline" : "none"));
+  document.getElementById("err").textContent = wrong.length;
+}
+
+function renderWord() {
+  document.getElementById("word").textContent = currentPattern();
+  const btn = document.getElementById("hint-btn");
+  btn.textContent = `Indice Natacha (${hintsLeft})`;
+  btn.disabled = over || hintsLeft <= 0;
+}
+
+function buildKeyboard() {
+  const kbd = document.getElementById("kbd");
+  kbd.innerHTML = "";
+  for (const ch of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+    const b = document.createElement("button");
+    b.className = "key";
+    b.textContent = ch;
+    b.onclick = () => guess(ch, b);
+    kbd.appendChild(b);
+  }
+}
+
+function newGame() {
+  const theme = document.getElementById("theme").value;
+  const list = BANK[theme] || BANK["Linux"];
+  secret = list[Math.floor(Math.random() * list.length)];
+  guessed = new Set();
+  wrong = [];
+  hintsLeft = 2;
+  over = false;
+  buildKeyboard();
+  drawGallows();
+  renderWord();
+  document.getElementById("natacha-msg").textContent = `Natacha : Nouveau mot en « ${theme} ». À toi.`;
+}
+
+async function askNatacha(mode, won = false) {
+  if (mode === "hint" && (over || hintsLeft <= 0)) return;
+  if (mode === "hint") { hintsLeft -= 1; renderWord(); }
+  const payload = {
+    theme: document.getElementById("theme").value,
+    pattern: currentPattern(),
+    wrong,
+    errors_left: MAX_ERR - wrong.length,
+    mode,
+    won
+  };
+  try {
+    const r = await fetch("./api/indice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const j = await r.json();
+    document.getElementById("natacha-msg").textContent = `Natacha : ${j.reply}`;
+  } catch {
+    document.getElementById("natacha-msg").textContent = "Natacha : Liaison indisponible, continue au clavier.";
+  }
+}
+
+function guess(ch, btn) {
+  if (over || guessed.has(ch)) return;
+  guessed.add(ch);
+  btn.disabled = true;
+  if (secret.includes(ch)) {
+    btn.classList.add("ok");
+  } else {
+    btn.classList.add("ko");
+    wrong.push(ch);
+    drawGallows();
+  }
+  renderWord();
+
+  const won = secret.split("").every(c => guessed.has(c));
+  if (won) {
+    over = true;
+    wins += 1;
+    document.getElementById("wins").textContent = wins;
+    askNatacha("verdict", true);
+  } else if (wrong.length >= MAX_ERR) {
+    over = true;
+    document.getElementById("word").textContent = secret.split("").join(" ");
+    askNatacha("verdict", false);
+  }
+}
+
+document.getElementById("theme").onchange = newGame;
+newGame();
+</script>
+</body>
+</html>
