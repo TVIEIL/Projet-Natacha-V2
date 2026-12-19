@@ -459,7 +459,7 @@
                 if (topic === "natacha/dashboard/audio") {
                     try { const a = JSON.parse(payloadStr); if (a.data) playBase64Audio(a.data); payloadStr = `🔊 [Fichier audio reçu : ${a.filename || "audio.wav"}]`; } catch (e) {}
                 }
-                appendMessage(topic, payloadStr);
+                appendMessage(topic, decodeLegacyMqtt(payloadStr));
             };
 
             function connectMQTT() {
@@ -493,5 +493,29 @@
         function checkEnter(e) { if (e.key === "Enter") sendQuestion(); }
         function escapeHtml(text) { return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
     </script>
+<script>
+const LEGACY_MAP = {
+  "&#039;": "'", "&#x27;": "'", "&apos;": "'",
+  "&rsquo;": "’", "&lsquo;": "‘", "&#8217;": "’", "&#8216;": "‘",
+  "&rdquo;": "”", "&ldquo;": "“", "&#8220;": "“", "&#8221;": "”",
+  "&laquo;": "«", "&raquo;": "»", "&ndash;": "–", "&mdash;": "—",
+  "&hellip;": "…", "&#8230;": "…", "&nbsp;": " ", "&#160;": " "
+};
+function decodeLegacyMqtt(text) {
+  if (!text) return "";
+  const ta = document.createElement("textarea");
+  let s = String(text);
+  for (let i = 0; i < 2; i++) {
+    for (const [k, v] of Object.entries(LEGACY_MAP)) {
+      if (s.includes(k)) s = s.split(k).join(v);
+    }
+    ta.innerHTML = s;
+    const next = ta.value;
+    if (next === s) break;
+    s = next;
+  }
+  return s.replace(/ /g, " ");
+}
+</script>
 </body>
 </html>
