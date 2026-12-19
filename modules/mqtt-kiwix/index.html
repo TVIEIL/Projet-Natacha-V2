@@ -110,6 +110,7 @@
         .timestamp { color: #666; }
         .topic { color: #64B5F6; font-weight: bold; }
         .payload { color: #a5d6a7; }
+        #messages.hide-audio-logs .msg-audio { display: none; }
 
         .stream-body { margin-top: 6px; color: #c8e6c9; white-space: pre-wrap; word-break: break-word; }
         .code-wrapper { background: #0d1117; border: 1px solid #1f4d2e; border-radius: 5px; margin: 10px 0; overflow: hidden; }
@@ -191,7 +192,7 @@
         </div>
     </div>
 
-    <h3>Flux des messages en direct (natacha/#) :</h3>
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;"><h3 style="margin:0;">Flux des messages en direct (natacha/#) :</h3><label style="font-size:13px;color:#90caf9;cursor:pointer;user-select:none;"><input type="checkbox" id="filter-audio-chk" style="margin-right:5px;">Filtrer : Fichier Audio</label><span id="audio-filtered-count" style="font-size:12px;color:#888;"></span></div>
     <div id="messages"></div>
 
     <div id="modal-shutdown" class="modal-backdrop" onclick="fermerModaleArret()">
@@ -260,9 +261,11 @@
             const container = document.getElementById("messages");
             const time = new Date().toLocaleTimeString();
             const msgDiv = document.createElement("div");
-            msgDiv.className = "msg";
+            const isAudio = topic === "natacha/dashboard/audio";
+            msgDiv.className = isAudio ? "msg msg-audio" : "msg";
             msgDiv.innerHTML = `<span class="timestamp">[${time}]</span> <span class="topic">${escapeHtml(topic)}</span> : <span class="payload">${escapeHtml(text)}</span>`;
             container.appendChild(msgDiv);
+            updateAudioFilterCount();
             container.scrollTop = container.scrollHeight;
         }
 
@@ -516,6 +519,24 @@ function decodeLegacyMqtt(text) {
   }
   return s.replace(/ /g, " ");
 }
+</script>
+<script>
+(function() {
+    const chk = document.getElementById("filter-audio-chk");
+    const container = document.getElementById("messages");
+    const counter = document.getElementById("audio-filtered-count");
+    window.updateAudioFilterCount = function() {
+        if (!counter || !container) return;
+        const n = container.querySelectorAll(".msg-audio").length;
+        counter.textContent = (chk && chk.checked && n > 0) ? `(${n} audio masqué${n > 1 ? "s" : ""})` : "";
+    };
+    if (chk && container) {
+        chk.addEventListener("change", () => {
+            container.classList.toggle("hide-audio-logs", chk.checked);
+            window.updateAudioFilterCount();
+        });
+    }
+})();
 </script>
 </body>
 </html>
