@@ -24,6 +24,7 @@ import paho.mqtt.client as mqtt
 import time
 import requests
 import re
+from pathlib import Path
 
 # Configuration
 BROKER = "192.168.1.80"
@@ -44,10 +45,26 @@ def internet_disponible():
     except:
         return False
 
+import html as _html
+import sys as _sys
+for _cand in (
+    Path(__file__).resolve().parent,
+    Path.home() / "Natacha-Project/modules/brain",
+):
+    if _cand.exists() and str(_cand) not in _sys.path:
+        _sys.path.insert(0, str(_cand))
+try:
+    from table_caracteres_legacy import convertir_table_legacy as _convertir_legacy
+except Exception:
+    def _convertir_legacy(texte: str, strip_rss: bool = True) -> str:
+        s = _html.unescape(texte or "")
+        return " ".join(s.replace("\u00a0", " ").split())
+
 def clean_html(raw_html):
-    cleanr = re.compile('<.*?>')
-    cleantext = re.sub(cleanr, '', raw_html)
-    return cleantext
+    if not raw_html:
+        return ""
+    cleantext = re.sub(r"<[^>]+>", " ", str(raw_html))
+    return _convertir_legacy(cleantext, strip_rss=True)
 
 def scan_news():
     client = mqtt.Client()
@@ -60,7 +77,8 @@ def scan_news():
             # On prend les 2 plus fraîches pour ne pas saturer ChromaDB
             for entry in feed.entries[:2]: 
                 description = clean_html(entry.get('description', ''))
-                info = f"ACTU {time.strftime('%Y-%m-%d')} : {entry.title}. {description}"
+                title_clean = _convertir_legacy(entry.get("title", ""), strip_rss=False)
+                info = _convertir_legacy(f"ACTU {time.strftime('%Y-%m-%d')} : {title_clean}. {description}")
                 
                 print(f"📡 Envoi à Natacha : {entry.title[:50]}...")
                 client.publish(TOPIC_APPRENDRE, info)
