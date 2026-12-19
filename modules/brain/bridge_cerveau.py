@@ -144,8 +144,9 @@ def charger_contexte():
         try:
             with open(CONTEXT_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                print(f"  [CTX] Contexte restauré ({len(data)} messages).")
-                return deque(data, maxlen=20)
+                propres = purger_historique_entries(data)
+                print(f"  [CTX] Contexte restauré ({len(propres)}/{len(data)} messages).")
+                return deque(propres, maxlen=MAX_HISTORIQUE_MSGS)
         except Exception as e:
             print(f"  [CTX] Erreur lecture contexte : {e}")
     return deque(maxlen=20)
@@ -153,12 +154,170 @@ def charger_contexte():
 def sauvegarder_contexte(historique):
     try:
         with open(CONTEXT_FILE, "w", encoding="utf-8") as f:
-            json.dump(list(historique), f, ensure_ascii=False, indent=2)
+            propres = purger_historique_entries(list(historique))
+            json.dump(propres, f, ensure_ascii=False, indent=2)
         print(f"  [CTX] Contexte sauvegardé ({len(historique)} messages).")
         return True
     except Exception as e:
         print(f"  [CTX] Erreur sauvegarde contexte : {e}")
         return False
+
+MAX_HISTORIQUE_MSGS = 8
+
+SALAMALECKS_RE = re.compile(
+    r"^\s*(?:na(?:tacha)?\s*:\s*)?"
+    r"(?:salut|bonjour|bonsoir|coucou|hello|bien\s+s[ûu]r|d'accord|volontiers|avec\s+plaisir)(?:\s+thierry)?\s*[!.,-]?\s*"
+    r"(?:c'est moi,?\s*natacha|je suis natacha|assistante ia|ravie de discuter|que veux-tu savoir|comment puis-je t'aider|si tu veux en savoir plus)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+# === NATACHA_PATCH_V3 ===
+_RE_BIO_TIERS = re.compile(r"^\s*(qui est|c'est qui|présente|biographie de)\b", re.IGNORECASE)
+_RE_DEMANDE_SAVOIR = re.compile(
+    r"^\s*(lis[- ]moi|lit[- ]moi|résume|explique|définis|qu'est[- ]ce que|kiwix|wikip[eé]dia)\b",
+    re.IGNORECASE,
+)
+_RE_DEMANDE_PERSO = re.compile(
+    r"\b(mon|ma|mes|moi|je|thierry|vieil|f4hrb|famille|frère|frere|père|pere|mère|mere|naissance|anniversaire)\b",
+    re.IGNORECASE,
+)
+_PREF_SALUT_RE = re.compile(
+    r"^(?:na(?:tacha)?\s*:\s*)?"
+    r"(?:salut|bonjour|bonsoir|coucou|hello)(?:\s+thierry)?\s*[!.,-]?\s*"
+    r"(?:c'est moi,?\s*natacha[^.!?\n]*[.!?]\s*)?"
+    r"(?:je suis natacha[^.!?\n]*[.!?]\s*)?"
+    r"(?:ton assistante ia[^.!?\n]*[.!?]\s*)?"
+    r"(?:si tu veux en savoir plus[^.!?\n]*[.!?]\s*)?",
+    re.IGNORECASE,
+)
+
+def doit_charger_perso(question: str, est_question_perso: bool, veut_wiki: bool, veut_chercher_news: bool) -> bool:
+    q = (question or "").strip()
+    if _RE_BIO_TIERS.search(q):
+        return True
+    if _RE_DEMANDE_SAVOIR.search(q) and not _RE_DEMANDE_PERSO.search(q):
+        return False
+    if veut_wiki and not _RE_DEMANDE_PERSO.search(q):
+        return False
+    if veut_chercher_news and not _RE_DEMANDE_PERSO.search(q):
+        return False
+    return bool(est_question_perso)
+
+_SALUT_LIGNE_RE = re.compile(
+    r"^(?:na(?:tacha)?\s*:\s*)?(?:salut|bonjour|bonsoir|coucou|hello)\b[^\n]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+def couper_intro_parasite(texte: str, question: str) -> str:
+    s = (texte or "").strip()
+    if not s:
+        return s
+    if re.search(r"\b(qui es-tu|tu es qui|présente-toi)\b", (question or "").lower()):
+        return s
+    s2 = _PREF_SALUT_RE.sub("", s).strip()
+    s2 = _SALUT_LIGNE_RE.sub("", s2).strip()
+    return s2 or s
+
+_SALUT_BLOQUE_RE = re.compile(
+    r"^(?:na(?:tacha)?\s*:\s*)?"
+    r"(?:"
+        r"(?:salut|bonjour|bonsoir|coucou|hello)\b[^.!?\n]*[.!?]?\s*"
+        r"|(?:bien s[ûu]r|d'accord|volontiers|pas de souci|avec plaisir)[^.!?\n]*[.!?]\s*"
+        r"|tu veux en savoir plus[^.!?\n]*[.!?]\s*"
+        r"|pas de probl[eè]me, je suis l[àa][^.!?\n]*[.!?]?\s*"
+        r"|je suis l[àa] pour [çc]a[^.!?\n]*[.!?]?\s*"
+        r"|ravie de discuter[^.!?\n]*[.!?]?\s*"
+        r"|comment puis-je t'aider[^.!?\n]*[.!?]?\s*"
+    r")+",
+    re.IGNORECASE,
+)
+
+# === NATACHA_AMORCE_FINALE ===
+_AMORCE_FINALE_RE = re.compile(
+    r"^(?:na(?:tacha)?\s*:\s*)?"
+    r"(?:"
+        r"(?:salut|bonjour|bonsoir|coucou|hello)\b[^.!\n]*[.!]?\s*"
+        r"|(?:bien s[ûu]r|d'accord|volontiers|pas de souci|avec plaisir|ok)[^.!\n]*[.!]\s*"
+        r"|tu veux en savoir plus[^.!\n]*[.!]\s*"
+        r"|pas de probl[eè]me, je suis l[àa][^.!\n]*[.!]?\s*"
+        r"|je suis l[àa] pour [çc]a[^.!\n]*[.!]?\s*"
+        r"|ravie de discuter[^.!\n]*[.!]?\s*"
+        r"|comment puis-je t'aider[^.!\n]*[.!]?\s*"
+    r")+",
+    re.IGNORECASE,
+)
+
+def nettoyer_reponse_finale(texte: str) -> str:
+    s = (texte or "").strip()
+    if not s:
+        return ""
+    for _ in range(3):
+        s2 = _AMORCE_FINALE_RE.sub("", s).lstrip(" .!?,:-").strip()
+        if s2 == s:
+            break
+        s = s2
+    s = _OUTRO_FINALE_RE.sub("", s).strip()
+    return s
+_OUTRO_FINALE_RE = re.compile(
+    r"(?:\s*\n+\s*)?(?:j'esp[eè]re que [çc]a r[eé]pond[^.!\n]*[.!]|si tu as d'autres questions[^.!\n]*[.!]|n'h[eé]site pas [àa][^.!\n]*[.!]|je reste [àa] ta disposition[^.!\n]*[.!])(?:\s+[^.!\n]*[.!])?\s*$",
+    re.IGNORECASE,
+)
+# === END NATACHA_AMORCE_FINALE ===
+
+def publier_reponse_vocal(client_mqtt, texte: str, question: str, est_premier_envoi: bool) -> bool:
+    t = (texte or "").strip()
+    if not t:
+        return False
+    if est_premier_envoi:
+        t = couper_intro_parasite(t, question)
+        if not t:
+            return False
+        t = _SALUT_BLOQUE_RE.sub("", t).lstrip(" .!?,:-").strip()
+        if not t:
+            return False
+    client_mqtt.publish(TOPIC_REPONSE, nettoyer_reponse_finale(t))
+    return True
+
+# === END NATACHA_PATCH_V3 ===
+
+def est_salamaleck(texte: str) -> bool:
+    return bool(SALAMALECKS_RE.search((texte or "").strip()))
+
+def nettoyer_tour(role: str, contenu: str) -> str:
+    texte = (contenu or "").strip()
+    if role == "assistant":
+        texte = re.sub(r"^\s*(?:na(?:tacha)?\s*:\s*)+", "", texte, flags=re.IGNORECASE)
+    return texte.strip()
+
+def purger_historique_entries(entries: list) -> list[dict]:
+    propres = []
+    for item in entries or []:
+        if not isinstance(item, dict):
+            continue
+        role = item.get("role")
+        if role not in ("user", "assistant"):
+            continue
+        contenu = nettoyer_tour(role, str(item.get("content", "")))
+        if not contenu:
+            continue
+        if role == "assistant" and est_salamaleck(contenu):
+            if propres and propres[-1]["role"] == "user":
+                propres.pop()
+            continue
+        propres.append({"role": role, "content": contenu})
+    return propres[-MAX_HISTORIQUE_MSGS:]
+
+def ajouter_historique(historique, role: str, contenu: str, max_msgs: int = MAX_HISTORIQUE_MSGS) -> bool:
+    texte = nettoyer_tour(role, contenu)
+    if not texte:
+        return False
+    if role == "assistant" and est_salamaleck(texte):
+        print("  [CTX] Salamaleck ignoré à l'enregistrement.")
+        return False
+    historique.append({"role": role, "content": texte})
+    while len(historique) > max_msgs:
+        historique.popleft()
+    return True
 
 historique_chat = charger_contexte()
 
@@ -234,6 +393,9 @@ def extraire_connaissance_wiki(question):
         texte = re.sub(r'[\(\[].*?[\)\]]', '', texte)
         
         texte = "".join([c for c in texte if c.isalnum() or c in " .,'?!:;éàèêîôûç-"])
+        texte = re.sub(r'&nbsp;|\bnbsp;\s*', ' ', texte)
+        texte = re.sub(r'\bclassreference\b.*?(?=\s[A-ZÉÈ]|\Z)', ' ', texte)
+        texte = re.sub(r'\b(?:chap\.|sec\.)\s*\d+(?:\.\d+)?', ' ', texte)
         texte_final = re.sub(r'\s+', ' ', texte).strip()
         
         return f"DONNÉES WIKI SUR {recherche.upper()} :\n{texte_final[:2000]}"
@@ -270,7 +432,7 @@ def traiter_question(question, client_mqtt):
         ]
         reponse_directe = random.choice(reponses_merci)
         print("\nNa: ", end="", flush=True)
-        client_mqtt.publish(TOPIC_REPONSE, reponse_directe)
+        publier_reponse_vocal(client_mqtt, reponse_directe, question, True)
         print(reponse_directe)
         print("\n\n  [Step 5] Réponse terminée (Bypass Courtoisie).\n")
         return
@@ -311,7 +473,8 @@ def traiter_question(question, client_mqtt):
 
     # --- 3. EXÉCUTION DES TÂCHES PARALLÈLES ---
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futur_souvenirs = executor.submit(emb_fn, [question]) if (est_question_perso or veut_chercher_news) else None
+        charger_perso_now = doit_charger_perso(question, est_question_perso, veut_wiki, veut_chercher_news)
+        futur_souvenirs = executor.submit(emb_fn, [question]) if (charger_perso_now or veut_chercher_news) else None
 
         if KIWIX_OK and veut_wiki:
             print(f"  [Step 3] Lancement Kiwix pour : {question}")
@@ -334,7 +497,7 @@ def traiter_question(question, client_mqtt):
                 print(f"⚠️ Erreur Kiwix : {e}")
 
     # --- 4. INTERROGATION SÉLECTIVE DE CHROMADB ---
-    if q_vec is not None and est_question_perso:
+    if q_vec is not None and charger_perso_now:
         try:
             res_rel = coll_rel.query(query_embeddings=[q_vec], n_results=5)
             if res_rel['documents'] and res_rel['documents'][0]:
@@ -407,8 +570,11 @@ def traiter_question(question, client_mqtt):
 
     if est_le_maitre:
         role_instruction = (
-            f"STATUT : MAÎTRE RECONNU. Tu parles à ton créateur {PRENOM_MAITRE} {NOM_MAITRE} ({INDICATIF_MAITRE}). Ne salue l'utilisateur qu'au tout premier message de la session, jamais dans les réponses suivantes"
-            "Tu as l'interdiction absolue de le vouvoyer. Tutoie-le, sois très complice, amicale et directe."
+            f"Question biographique sur {PRENOM_MAITRE} {NOM_MAITRE} ({INDICATIF_MAITRE}). "
+            "Réponds à la 3e personne uniquement avec les faits fournis, sans salutation ni autoprésentation."
+            if _RE_BIO_TIERS.search(question or "") else
+            f"STATUT : MAÎTRE RECONNU. Tu parles à ton créateur {PRENOM_MAITRE} {NOM_MAITRE} ({INDICATIF_MAITRE}). "
+            "Ne salue jamais sans demande explicite. Tutoiement strict, direct et concis."
         )
     else:
         role_instruction = "Tu parles à un utilisateur. Tutoie-le obligatoirement. Sois décontractée."
@@ -416,15 +582,15 @@ def traiter_question(question, client_mqtt):
     bloc_contexte = ""
     if contexte_actualites:
         bloc_contexte += f"### ACTUALITÉS DU JOUR :\n{contexte_actualites}\n--------------------------\n"
-        intro = obtenir_intro_naturelle()
+        intro = ""
 
     if savoir_physique:
         bloc_contexte += f"### DONNÉES DE RÉFÉRENCE (KIWIX) :\n{savoir_physique}\n--------------------------\n"
-        intro = obtenir_intro_naturelle()
+        intro = ""
     elif veut_wiki:
         bloc_contexte += "NOTE KIWIX : Aucun article correspondant n'a été trouvé dans l'encyclopédie locale. Dis simplement que tu n'as pas trouvé cette page dans Kiwix, sans inventer.\n"
 
-    if souvenirs_perso and est_question_perso and not contexte_actualites:
+    if souvenirs_perso and est_question_perso and not contexte_actualites and not veut_wiki and not savoir_physique:
         bloc_contexte += f"### SOUVENIRS PERSONNELS (CHROMA) :\n{souvenirs_perso}\n--------------------------\n"
         bloc_contexte += "NOTE TECHNIQUE : ChromaDB est ta base de mémoire sémantique contenant les SEULS faits réels sur l'utilisateur.\n"
         bloc_contexte += "- RECHERCHE OBLIGATOIRE : Pour les questions sur la famille, les parents ou les proches de l'utilisateur, utilise UNIQUEMENT les informations écrites dans 'SOUVENIRS PERSONNELS'.\n"
@@ -450,7 +616,7 @@ def traiter_question(question, client_mqtt):
         prompt += "Résume directement et naturellement les actualités du jour fournies ci-dessus en présentant chaque fait marquant, sans demander à l'utilisateur de choisir un sujet, sans préfixe ni signature.\n"
     elif savoir_physique:
         prefixe_intro = f"Commence directement ta réponse par : {intro} " if intro else ""
-        prompt += f"{prefixe_intro}Synthétise et développe clairement les données de référence Kiwix fournies ci-dessus pour répondre à la question, sans préfixe ni signature.\n"
+        prompt += f"{prefixe_intro}Synthétise et développe clairement les données de référence Kiwix fournies ci-dessus pour répondre à la question. Commence immédiatement par le sujet (interdiction de dire Salut, Bonjour, Bien sûr ou toute formule de conclusion, ne jamais inventer d'usages ou réactions absents des données Kiwix, sans préfixe ni signature).\n"
     elif intro:
         prompt += f"Commence directement ta réponse par : {intro}\n"
     else:
@@ -469,6 +635,7 @@ def traiter_question(question, client_mqtt):
 
         print("\nNa: ", end="", flush=True)
         reponse_full, phrase_buf = "", ""
+        vocal_envoye = False
         stream_id = uuid.uuid4().hex[:12]
         dans_bloc_code = False
         code_annonce = False
@@ -476,7 +643,7 @@ def traiter_question(question, client_mqtt):
         # Jusqu'à 3 passes automatiques si finish_reason == "length"
         for passe in range(3):
             messages_llm = [{"role": "system", "content": prompt}]
-            messages_llm.extend(list(historique_chat))
+            messages_llm.extend(purger_historique_entries(list(historique_chat)))
             messages_llm.append({"role": "user", "content": question})
             if reponse_full:
                 messages_llm.append({"role": "assistant", "content": reponse_full})
@@ -527,9 +694,11 @@ def traiter_question(question, client_mqtt):
                                     if not dans_bloc_code:
                                         texte_vocal = avant.replace("#", "").strip()
                                         if texte_vocal:
-                                            client_mqtt.publish(TOPIC_REPONSE, texte_vocal)
+                                            if publier_reponse_vocal(client_mqtt, texte_vocal, question, not vocal_envoye):
+                                                vocal_envoye = True
                                         if not code_annonce:
-                                            client_mqtt.publish(TOPIC_REPONSE, "Je t'affiche le code directement sur ton tableau de bord.")
+                                            if publier_reponse_vocal(client_mqtt, "Je t'affiche le code directement sur ton tableau de bord.", question, not vocal_envoye):
+                                                vocal_envoye = True
                                             code_annonce = True
                                         dans_bloc_code = True
                                     else:
@@ -540,7 +709,8 @@ def traiter_question(question, client_mqtt):
                                     if "`" not in phrase_buf:
                                         phrase_propre = phrase_buf.replace("#", "").strip()
                                         if phrase_propre:
-                                            client_mqtt.publish(TOPIC_REPONSE, phrase_propre)
+                                            if publier_reponse_vocal(client_mqtt, phrase_propre, question, not vocal_envoye):
+                                                vocal_envoye = True
                                         phrase_buf = ""
                         except Exception:
                             continue
@@ -556,7 +726,8 @@ def traiter_question(question, client_mqtt):
         # Vider le reliquat vocal hors bloc de code et clôturer le stream Dashboard
         reliquat = phrase_buf.replace("`", "").replace("#", "").strip()
         if reliquat and not dans_bloc_code:
-            client_mqtt.publish(TOPIC_REPONSE, reliquat)
+            if publier_reponse_vocal(client_mqtt, reliquat, question, not vocal_envoye):
+                                                vocal_envoye = True
 
         client_mqtt.publish("natacha/dashboard/stream", json.dumps({
             "id": stream_id,
@@ -568,9 +739,14 @@ def traiter_question(question, client_mqtt):
         
         # Mémoriser cet échange dans l'historique glissant et le persister sur disque
         if reponse_full.strip():
-            historique_chat.append({"role": "user", "content": question})
-            historique_chat.append({"role": "assistant", "content": reponse_full.strip()})
-            sauvegarder_contexte(historique_chat)
+            rep_finale_ctx = nettoyer_reponse_finale(reponse_full) if "nettoyer_reponse_finale" in globals() else reponse_full
+            rep_propre = nettoyer_reponse_finale(couper_intro_parasite(nettoyer_tour("assistant", reponse_full), question)) if "nettoyer_reponse_finale" in globals() else couper_intro_parasite(nettoyer_tour("assistant", reponse_full), question)
+            if not est_salamaleck(rep_propre):
+                ajouter_historique(historique_chat, "user", question, max_msgs=MAX_HISTORIQUE_MSGS)
+                ajouter_historique(historique_chat, "assistant", rep_propre, max_msgs=MAX_HISTORIQUE_MSGS)
+                sauvegarder_contexte(historique_chat)
+            else:
+                print("  [CTX] Réponse d'accueil/salamaleck non ajoutée à l'historique.")
             
         # Sauvegarde en mémoire si demandé
         if veut_memoriser:
