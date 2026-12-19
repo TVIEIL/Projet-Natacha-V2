@@ -1,0 +1,7 @@
+{
+  "id": "pfc_ls",
+  "name": "PFC-Lézard-Spock",
+  "icon": "🖖",
+  "description": "Mini-jeu léger Thierry vs Natacha (5 boutons, sans contexte LLM)",
+  "enabled": true
+}

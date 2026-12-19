@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PFC-Lézard-Spock — Thierry vs Natacha</title>
+<style>
+  :root {
+    --bg: #0a0f14; --panel: #121a22; --border: #253342;
+    --text: #e6edf3; --muted: #8b9bb0; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --ko: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .topbar h1 { margin: 0; font-size: 20px; }
+  .actions { display: flex; gap: 8px; }
+  button { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 600; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #061018; border-color: var(--accent); }
+  .banner { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .scores { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .card .k { color: var(--muted); font-size: 12px; }
+  .card .v { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .choice { padding: 16px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 14px; }
+  .choice span.emo { font-size: 28px; }
+  .arena { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; text-align: center; }
+  .pick { font-size: 48px; }
+  .verdict { font-size: 18px; font-weight: 700; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); }
+  .verdict.win { color: var(--ok); border-color: var(--ok); }
+  .verdict.lose { color: var(--ko); border-color: var(--ko); }
+  .verdict.draw { color: var(--warn); border-color: var(--warn); }
+  ul.hist { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  @media (max-width: 720px) { .choices { grid-template-columns: repeat(2, 1fr); } .scores { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h1>🖖 PFC-Lézard-Spock — Thierry vs Natacha</h1>
+    <div class="actions">
+      <a href="/"><button type="button">← Retour Dashboard</button></a>
+      <button type="button" class="primary" id="btn-reset">Nouvelle partie</button>
+    </div>
+  </div>
+
+  <div class="banner">
+    <div><strong>💬 Natacha :</strong> <span id="natacha-line">Cinq boutons, zéro excuse. À toi de jouer.</span></div>
+    <label style="font-size:13px;color:var(--muted);cursor:pointer;">
+      <input type="checkbox" id="chk-mqtt"> Publier fin de manche (MQTT)
+    </label>
+  </div>
+
+  <div class="scores">
+    <div class="card"><div class="k">Thierry</div><div class="v" id="s-user">0</div></div>
+    <div class="card"><div class="k">Natacha</div><div class="v" id="s-bot">0</div></div>
+    <div class="card"><div class="k">Égalités</div><div class="v" id="s-draw">0</div></div>
+    <div class="card"><div class="k">Série Thierry</div><div class="v" id="s-streak">0</div></div>
+  </div>
+
+  <div class="card">
+    <div class="choices" id="choices"></div>
+  </div>
+
+  <div class="card arena">
+    <div><div class="k">Toi</div><div class="pick" id="pick-user">—</div></div>
+    <div><div class="verdict draw" id="verdict">En attente</div><div class="k" id="rule-txt" style="margin-top:6px;"></div></div>
+    <div><div class="k">Natacha</div><div class="pick" id="pick-bot">—</div></div>
+  </div>
+
+  <div class="card">
+    <div class="k" style="margin-bottom:8px;">📜 Historique récent</div>
+    <ul class="hist" id="hist"><li>Aucune manche jouée.</li></ul>
+  </div>
+</div>
+
+<script>
+const ITEMS = [
+  { id: "pierre",  label: "Pierre",  emo: "🪨" },
+  { id: "feuille", label: "Feuille", emo: "📄" },
+  { id: "ciseaux", label: "Ciseaux", emo: "✂️" },
+  { id: "lezard",  label: "Lézard",  emo: "🦎" },
+  { id: "spock",   label: "Spock",   emo: "🖖" },
+];
+const BEATS = {
+  pierre:  { ciseaux: "Pierre écrase Ciseaux", lezard: "Pierre écrase Lézard" },
+  feuille: { pierre: "Feuille couvre Pierre", spock: "Feuille réfute Spock" },
+  ciseaux: { feuille: "Ciseaux coupent Feuille", lezard: "Ciseaux décapitent Lézard" },
+  lezard:  { spock: "Lézard empoisonne Spock", feuille: "Lézard mange Feuille" },
+  spock:   { ciseaux: "Spock vaporise Ciseaux", pierre: "Spock écrase Pierre" },
+};
+const LINES = {
+  win: [
+    "Bien joué. Mon générateur aléatoire demande un recomptage.",
+    "Point pour toi. Je note ça dans mon carnet de rancunes.",
+    "Pas mal ! Tu as dû anticiper mon firmware."
+  ],
+  lose: [
+    "Logique implacable. Tu veux retenter ta chance ?",
+    "Merci pour le point, je le range à côté des sauvegardes.",
+    "C'est mathématique, même sans GPU dédié."
+  ],
+  draw: [
+    "Même réflexe, même tôle. On rejoue ?",
+    "Égalité parfaite : deux esprits (ou presque) synchronisés."
+  ],
+  spam: "Troisième fois le même coup… tu as collé le bouton ?"
+};
+
+let state = { user: 0, bot: 0, draw: 0, streak: 0, lastUser: null, sameCount: 0, hist: [] };
+const byId = Object.fromEntries(ITEMS.map(x => [x.id, x]));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+function renderChoices() {
+  const box = document.getElementById("choices");
+  ITEMS.forEach(it => {
+    const b = document.createElement("button");
+    b.className = "choice";
+    b.innerHTML = `<span class="emo">${it.emo}</span><span>${it.label}</span>`;
+    b.onclick = () => play(it.id);
+    box.appendChild(b);
+  });
+}
+
+function play(u) {
+  state.sameCount = (state.lastUser === u) ? state.sameCount + 1 : 1;
+  state.lastUser = u;
+  const b = pick(ITEMS).id;
+
+  let outcome = "draw", rule = "Identiques";
+  if (BEATS[u][b]) { outcome = "win"; rule = BEATS[u][b]; state.user++; state.streak++; }
+  else if (BEATS[b][u]) { outcome = "lose"; rule = BEATS[b][u]; state.bot++; state.streak = 0; }
+  else { state.draw++; state.streak = 0; }
+
+  document.getElementById("pick-user").textContent = byId[u].emo;
+  document.getElementById("pick-bot").textContent = byId[b].emo;
+  document.getElementById("rule-txt").textContent = rule;
+
+  const v = document.getElementById("verdict");
+  v.className = "verdict " + outcome;
+  v.textContent = outcome === "win" ? "Victoire Thierry" : outcome === "lose" ? "Natacha gagne" : "Égalité";
+
+  const line = (state.sameCount >= 3) ? LINES.spam : pick(LINES[outcome]);
+  document.getElementById("natacha-line").textContent = line;
+
+  state.hist.unshift(`${new Date().toLocaleTimeString()} — ${byId[u].label} vs ${byId[b].label} → ${rule} (${line})`);
+  state.hist = state.hist.slice(0, 6);
+  render();
+
+  if (document.getElementById("chk-mqtt").checked && window.parent && window.parent.publishMqtt) {
+    try { window.parent.publishMqtt("natacha/jeux/pfc", JSON.stringify({ u, b, outcome, score: [state.user, state.bot] })); } catch (_) {}
+  }
+}
+
+function render() {
+  document.getElementById("s-user").textContent = state.user;
+  document.getElementById("s-bot").textContent = state.bot;
+  document.getElementById("s-draw").textContent = state.draw;
+  document.getElementById("s-streak").textContent = state.streak;
+  const ul = document.getElementById("hist");
+  ul.innerHTML = state.hist.length ? state.hist.map(x => `<li>${x}</li>`).join("") : "<li>Aucune manche jouée.</li>";
+}
+
+document.getElementById("btn-reset").onclick = () => {
+  state = { user: 0, bot: 0, draw: 0, streak: 0, lastUser: null, sameCount: 0, hist: [] };
+  document.getElementById("pick-user").textContent = "—";
+  document.getElementById("pick-bot").textContent = "—";
+  document.getElementById("rule-txt").textContent = "";
+  const v = document.getElementById("verdict");
+  v.className = "verdict draw";
+  v.textContent = "En attente";
+  document.getElementById("natacha-line").textContent = "Partie remise à zéro. Montre-moi ce que tu as.";
+  render();
+};
+
+renderChoices();
+render();
+</script>
+</body>
+</html>
