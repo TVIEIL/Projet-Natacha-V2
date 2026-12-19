@@ -1,3 +1,10 @@
+try:
+    from table_caracteres_legacy import convertir_table_legacy
+except ImportError:
+    import html as _html
+    def convertir_table_legacy(texte: str, strip_rss: bool = True) -> str:
+        return _html.unescape(texte or '')
+
 #!/usr/bin/env python3
 #
 # Copyright 2026 Thierry VIEIL
@@ -754,7 +761,7 @@ def traiter_question(question, client_mqtt):
             for t in mots_save:
                 info = re.compile(re.escape(t), re.IGNORECASE).sub("", info).strip()
             if len(info) > 3:
-                coll_rel.add(documents=[info], ids=[f"rel_{int(time.time())}"])
+                coll_rel.add(documents=[convertir_table_legacy(info)] if isinstance(info, str) else [convertir_table_legacy(x) for x in info], ids=[f"rel_{int(time.time())}"])
                 print(f"💾 Info mémorisée : {info}")
 
     except Exception as e:
@@ -804,7 +811,7 @@ def worker_natacha():
                 elif type_action == "APPRENDRE":
                     contenu_pur = donnee.split(":", 1)[1].strip() if ":" in donnee else donnee.strip()
                     if not coll_exp.get(where_document={"$contains": contenu_pur})['ids']:
-                        coll_exp.add(documents=[donnee], ids=[f"exp_{int(time.time())}"])
+                        coll_exp.add(documents=[convertir_table_legacy(donnee)], ids=[f"exp_{int(time.time())}"])
                         print(f"📝 Appris : {contenu_pur[:50]}...")
                 elif type_action == "RAZ":
                     coll_rel.delete(where={})
