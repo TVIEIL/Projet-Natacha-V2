@@ -22,18 +22,19 @@ LimitMEMLOCK=infinity
 WorkingDirectory=/home/vieil/llama.cpp
 
 
-ExecStart=/home/vieil/llama.cpp/build/bin/llama-server \
-    -m /home/vieil/modeles_natacha/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf \
-    --ctx-size 8192 \
-    --threads 6 \
-    --threads-batch 16 \
-    --flash-attn on \
-    --cache-type-k q8_0 \
-    --cache-type-v q8_0 \
-    --cache-reuse 256 \
-    --mlock \
-    --host 127.0.0.1 \
-    --port 8000
+ExecStart=/home/vieil/llama.cpp/build-vulkan/bin/llama-server \
+  -m /home/vieil/modeles_natacha/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf \
+  --ctx-size 8192 \
+  --parallel 1 \
+  --threads 6 \
+  --threads-batch 16 \
+  -ngl 99 \
+  --flash-attn on \
+  --cache-type-k q8_0 \
+  --cache-type-v q8_0 \
+  --cache-reuse 256 \
+  --port 8000
+
 
 
 Restart=always
