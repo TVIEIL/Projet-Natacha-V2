@@ -284,7 +284,7 @@ def publier_reponse_vocal(client_mqtt, texte: str, question: str, est_premier_en
         t = _SALUT_BLOQUE_RE.sub("", t).lstrip(" .!?,:-").strip()
         if not t:
             return False
-    client_mqtt.publish(TOPIC_REPONSE, nettoyer_reponse_finale(t))
+    client_mqtt.publish(TOPIC_REPONSE, nettoyer_reponse_finale(nettoyer_tour("assistant", t)))
     return True
 
 # === END NATACHA_PATCH_V3 ===
@@ -453,7 +453,7 @@ def traiter_question(question, client_mqtt):
             "À ton service ! C'est ça, la complicité."
         ]
         reponse_directe = random.choice(reponses_merci)
-        print("\nNa: ", end="", flush=True)
+        print("\n", end="", flush=True)
         publier_reponse_vocal(client_mqtt, reponse_directe, question, True)
         print(reponse_directe)
         print("\n\n  [Step 5] Réponse terminée (Bypass Courtoisie).\n")
@@ -697,7 +697,7 @@ def traiter_question(question, client_mqtt):
             historique_chat.popleft()
             print("  [CTX] Ancien échange purgé pour préserver la fenêtre de contexte.")
 
-        print("\nNa: ", end="", flush=True)
+        print("\n", end="", flush=True)
         reponse_full, phrase_buf = "", ""
         vocal_envoye = False
         stream_id = uuid.uuid4().hex[:12]
