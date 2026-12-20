@@ -1,10 +1,3 @@
-try:
-    from table_caracteres_legacy import convertir_table_legacy
-except ImportError:
-    import html as _html
-    def convertir_table_legacy(texte: str, strip_rss: bool = True) -> str:
-        return _html.unescape(texte or '')
-
 #!/usr/bin/env python3
 #
 # Copyright 2026 Thierry VIEIL
@@ -27,9 +20,9 @@ except ImportError:
 
 # ==============================================================================
 # PROJET : NATACHA - Assistant IA Distribué & Autonome
-# VERSION : 33.14 (Persistance Contexte & Orchestration Extinction)
+# VERSION : 33.15 
 # AUTEUR : Thierry VIEIL
-# DATE : 06 Décembre 2026
+# DATE : 20 Décembre 2026
 # ENVIRONNEMENT : Ubuntu / Python 3 (Cerveau Central)
 # MATÉRIEL : core ultra 9 
 # ==============================================================================
@@ -59,6 +52,15 @@ OEIL_ACTIF = False
 INDICATIF_MAITRE = "F4HRB"
 PRENOM_MAITRE = "Thierry"
 NOM_MAITRE = "Vieil"
+
+try:
+    from table_caracteres_legacy import convertir_table_legacy
+except ImportError:
+    import html as _html
+    def convertir_table_legacy(texte: str, strip_rss: bool = True) -> str:
+        return _html.unescape(texte or '')
+
+
 
 # ==============================================================================
 # 2. INITIALISATION ET SANTÉ
@@ -200,7 +202,7 @@ _PREF_SALUT_RE = re.compile(
 
 def doit_charger_perso(question: str, est_question_perso: bool, veut_wiki: bool, veut_chercher_news: bool) -> bool:
     q = (question or "").strip()
-    if _RE_BIO_TIERS.search(q):
+    if _RE_BIO_TIERS.search(q) and (est_question_perso or _RE_DEMANDE_PERSO.search(q)):
         return True
     if _RE_DEMANDE_SAVOIR.search(q) and not _RE_DEMANDE_PERSO.search(q):
         return False
@@ -404,8 +406,20 @@ def extraire_connaissance_wiki(question):
         texte = re.sub(r'\bclassreference\b.*?(?=\s[A-ZÉÈ]|\Z)', ' ', texte)
         texte = re.sub(r'\b(?:chap\.|sec\.)\s*\d+(?:\.\d+)?', ' ', texte)
         texte_final = re.sub(r'\s+', ' ', texte).strip()
+        texte_final = re.sub(r"\s+(['’])", r"\1", texte_final)
+        texte_final = re.sub(r"\s+([.,!?;:])", r"\1", texte_final)
         
-        return f"DONNÉES WIKI SUR {recherche.upper()} :\n{texte_final[:2000]}"
+        limite = 3500
+        if len(texte_final) > limite:
+            extrait = texte_final[:limite]
+            coupe = max(extrait.rfind(". "), extrait.rfind("! "), extrait.rfind("? "))
+            if coupe > 500:
+                extrait = extrait[: coupe + 1]
+            extrait += " [...]"
+        else:
+            extrait = texte_final
+
+        return f"DONNÉES WIKI SUR {recherche.upper()} :\n{extrait}"
 
     except Exception as e:
         return ""
@@ -427,7 +441,8 @@ def traiter_question(question, client_mqtt):
     contexte_actualites = ""
     futur_wiki = None
 
-    q_low = question.lower()
+    #q_low = question.lower()
+    q_low = (question or "").lower()
 
     # --- BYPASS DES PHRASES DE COURTOISIE ---
     if "?" not in q_low and len(q_low.split()) <= 4 and any(mot in q_low for mot in ["merci", "revoir", "bonne nuit"]):
@@ -464,23 +479,46 @@ def traiter_question(question, client_mqtt):
         date_formatee = f"{annee_cible}-{mois}-{jour}"
 
     # --- 2. ARBRE DE DÉCISION (Fusionné sans doublon) ---
-    prenom_maitre_str = str(PRENOM_MAITRE).lower() if PRENOM_MAITRE else "thierry"
-    est_le_maitre = is_authenticated or (prenom_maitre_str in q_low)
+    prenom_maitre_str = (str(PRENOM_MAITRE).strip().lower() if PRENOM_MAITRE else "thierry")
+    est_le_maitre = is_authenticated or (
+        bool(prenom_maitre_str) and re.search(rf"\b{re.escape(prenom_maitre_str)}\b", q_low) is not None
+    )
 
     mots_save = ["enregistre", "mémorise", "souviens"]
     mots_news = ["nouvelles", "neuf", "actu", "actualité", "infos", "news", "journal", "flash"]
-    mots_cles_wiki = ["physique", "tension", "kiwix", "wiki", "recherche", "qx", "fermi", "loi", "ohm", "ampere"]
-    mots_cles_perso = ["mon", "ma", "mes", "moi", "père", "maman", "frère", "famille", "indicatif", "métier", "boulot", "travail", "né", "née", "naissance", "anniversaire"]
+    mots_cles_wiki = ["wikipédia", "kiwix", "wiki", "wikipedia"]
+    mots_cles_perso = {
+        "mon", "mes", "père", "maman", "frère", "famille",
+        "indicatif", "métier", "boulot", "travail", "né", "née",
+        "naissance", "anniversaire",
+    }
+
+    pattern_perso = re.compile(
+        r"\b(?:" + "|".join(sorted(map(re.escape, mots_cles_perso), key=len, reverse=True)) + r")\b",
+        flags=re.IGNORECASE,
+    )
+    pattern_wiki = re.compile(
+        r"\b(?:" + "|".join(sorted(map(re.escape, mots_cles_wiki), key=len, reverse=True)) + r")\b",
+        flags=re.IGNORECASE,
+    )
 
     est_salutation = any(mot in q_low for mot in ["bonjour", "salut", "ça va", "allo", "wesh"])
     veut_memoriser = any(m in q_low for m in mots_save)
     veut_chercher_news = (any(m in q_low for m in mots_news) or ("aujourd'hui" in q_low)) and not est_salutation
-    veut_wiki = any(mot in q_low for mot in mots_cles_wiki) and not est_salutation
-    est_question_perso = any(mot in q_low for mot in mots_cles_perso) or (prenom_maitre_str in q_low)
+    veut_wiki = bool(pattern_wiki.search(q_low)) and not est_salutation
+
+    est_question_perso = bool(pattern_perso.search(q_low)) or (
+        bool(prenom_maitre_str) and re.search(rf"\b{re.escape(prenom_maitre_str)}\b", q_low) is not None
+    )
+
 
     # --- 3. EXÉCUTION DES TÂCHES PARALLÈLES ---
+    futur_wiki = None
+    _m_perso = pattern_perso.search(q_low)
+    if _m_perso:
+        print(f"  [DBG PERSO MATCH] {_m_perso.group(0)!r} dans q_low")
     with ThreadPoolExecutor(max_workers=2) as executor:
-        charger_perso_now = doit_charger_perso(question, est_question_perso, veut_wiki, veut_chercher_news)
+        charger_perso_now = est_question_perso and doit_charger_perso(question, est_question_perso, veut_wiki, veut_chercher_news)
         futur_souvenirs = executor.submit(emb_fn, [question]) if (charger_perso_now or veut_chercher_news) else None
 
         if KIWIX_OK and veut_wiki:
@@ -514,7 +552,7 @@ def traiter_question(question, client_mqtt):
             annees_question = re.findall(r'\b(19[0-9]{2}|20[0-9]{2})\b', q_low)
             if any(f in q_low for f in mots_famille) or prenom_maitre_str in q_low or annees_question:
                 toutes_les_news_rel = coll_rel.get()
-                mots_cibles = mots_famille + ["laurent", "claudine", "aimé", prenom_maitre_str, INDICATIF_MAITRE.lower()] + annees_question
+                mots_cibles = [m for m in (mots_famille + ["laurent", "claudine", "aimé", prenom_maitre_str, (INDICATIF_MAITRE or "").strip().lower()] + annees_question) if m]
                 secours_famille = [
                     str(doc) for doc in toutes_les_news_rel['documents']
                     if doc and any(mot in str(doc).lower() for mot in mots_cibles)
@@ -573,7 +611,7 @@ def traiter_question(question, client_mqtt):
     # --- 5. CONFIGURATION DU STYLE ET DU PROMPT (Compatible Mistral-Nemo) ---
     intro = ""
     veut_detail = bool(contexte_actualites) or any(mot in q_low for mot in ["lit", "lis", "détaille", "explique", "wiki", "recherche", "trouve"])
-    consigne_longueur = "Développe largement ta réponse en citant les détails des données de référence." if veut_detail else "Sois concise et naturelle."
+    consigne_longueur = "Développe largement ta réponse en citant les détails des données de référence." if veut_detail else "Sois naturelle,  autorise les développements structurés dès qu'on demande un cours, une comparaison ou une analyse technique ."
 
     if est_le_maitre:
         role_instruction = (
@@ -597,7 +635,8 @@ def traiter_question(question, client_mqtt):
     elif veut_wiki:
         bloc_contexte += "NOTE KIWIX : Aucun article correspondant n'a été trouvé dans l'encyclopédie locale. Dis simplement que tu n'as pas trouvé cette page dans Kiwix, sans inventer.\n"
 
-    if souvenirs_perso and est_question_perso and not contexte_actualites and not veut_wiki and not savoir_physique:
+    print(f"  [DBG CHROMA] perso={est_question_perso} charger={charger_perso_now} hit_perso={bool(pattern_perso.search(q_low))} prenom={prenom_maitre_str!r} souvenirs={len(souvenirs_perso)}")
+    if souvenirs_perso and est_question_perso and charger_perso_now and not contexte_actualites and not veut_wiki and not savoir_physique:
         bloc_contexte += f"### SOUVENIRS PERSONNELS (CHROMA) :\n{souvenirs_perso}\n--------------------------\n"
         bloc_contexte += "NOTE TECHNIQUE : ChromaDB est ta base de mémoire sémantique contenant les SEULS faits réels sur l'utilisateur.\n"
         bloc_contexte += "- RECHERCHE OBLIGATOIRE : Pour les questions sur la famille, les parents ou les proches de l'utilisateur, utilise UNIQUEMENT les informations écrites dans 'SOUVENIRS PERSONNELS'.\n"
@@ -619,6 +658,22 @@ def traiter_question(question, client_mqtt):
         f"- Conduite : Parle comme une amie. Reste TRÈS naturelle. {consigne_longueur}\n"
     )
 
+    mots_cours_analyse = [
+        "cours",
+        "analyse",
+        "développe",
+        "developpe",
+        "explique en détail",
+        "histoire complète",
+        "biographie", 
+        "comparaison", 
+        "architecture", 
+        "fonctionnement", 
+        "tutoriel", 
+        "résume tout",
+    ]
+    est_cours_ou_analyse = any(m in q_low for m in mots_cours_analyse)
+
     if contexte_actualites:
         prompt += "Résume directement et naturellement les actualités du jour fournies ci-dessus en présentant chaque fait marquant, sans demander à l'utilisateur de choisir un sujet, sans préfixe ni signature.\n"
     elif savoir_physique:
@@ -626,8 +681,10 @@ def traiter_question(question, client_mqtt):
         prompt += f"{prefixe_intro}Synthétise et développe clairement les données de référence Kiwix fournies ci-dessus pour répondre à la question. Commence immédiatement par le sujet (interdiction de dire Salut, Bonjour, Bien sûr ou toute formule de conclusion, ne jamais inventer d'usages ou réactions absents des données Kiwix, sans préfixe ni signature).\n"
     elif intro:
         prompt += f"Commence directement ta réponse par : {intro}\n"
+    elif est_cours_ou_analyse:
+        prompt += "Développe de manière détaillée, structurée et rigoureuse, sans préfixe ni signature.\n"
     else:
-        prompt += "Réponds directement à la question de manière brève, chaleureuse et amicale, sans préfixe ni signature.\n"
+        prompt += "Réponds directement à la question, chaleureuse et amicale, sans préfixe ni signature.\n"
 
     try:
         print("\r\n\r\nPrompt :\r\n" + prompt + "\r\n")
@@ -648,7 +705,7 @@ def traiter_question(question, client_mqtt):
         code_annonce = False
 
         # Jusqu'à 3 passes automatiques si finish_reason == "length"
-        for passe in range(3):
+        for passe in range(5):
             messages_llm = [{"role": "system", "content": prompt}]
             messages_llm.extend(purger_historique_entries(list(historique_chat)))
             messages_llm.append({"role": "user", "content": question})
@@ -658,18 +715,11 @@ def traiter_question(question, client_mqtt):
             payload = {
                 "messages": messages_llm,
                 "stream": True,
-                "max_tokens": 2048,
-                "temperature": 0.3,
-                "stop": [
-                    "</s>",
-                    "[INST]",
-                    "[/INST]",
-                    "Interlocuteur:",
-                    "SYSTEME:",
-                    "###FIN###"
-                ]
-            }
-
+                "max_tokens": 6144,
+                "temperature": 0.6
+                }
+            
+            
             finish_reason = None
             with requests.post(URL_SERVEUR, json=payload, stream=True, timeout=(10, 180)) as r:
                 for line in r.iter_lines():
@@ -722,6 +772,7 @@ def traiter_question(question, client_mqtt):
                         except Exception:
                             continue
 
+            print(f"\n[DBG FINISH] reason={finish_reason!r} len={len(reponse_full)}", flush=True)
             if finish_reason == "length":
                 print(f"\n  [AUTO-CONTINUE] Limite de tokens atteinte (passe {passe+1}/3), purge historique et suite...")
                 while len(historique_chat) >= 2:
@@ -962,5 +1013,5 @@ if not connecte:
     exit(1)
 
 threading.Thread(target=worker_natacha, daemon=True).start()
-print(f"🚀 Natacha v33.14 en ligne. (DB: {CHROMA_DIR})")
+print(f"🚀 Natacha v33.15 en ligne. (DB: {CHROMA_DIR})")
 client.loop_forever()
