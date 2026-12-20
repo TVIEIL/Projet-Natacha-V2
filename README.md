@@ -8,22 +8,22 @@ Natacha est un assistant personnel modulaire, souverain et chiffré de bout en b
 
 Le système dispose d'un micro-casque USB sans fil ainsi que d'une **dictée vocale locale directement intégrée au Dashboard Web (HTTPS)** pour échanger vocalement avec Natacha depuis un PC ou un smartphone. Chaque interaction vocale sur le micro-casque s'amorce par le mot-clé d'appel `"Natacha "`, suivi de votre demande.
 
-1. **Interroger les connaissances générales du modèle**
-   Posez une question dont la réponse est puisée directement dans les données internes du modèle :
+1. **Interroger les connaissances générales du modèle** Posez une question dont la réponse est puisée directement dans les données internes du modèle :
+
    > *"Natacha, pourquoi le ciel est bleu ?"*
 
-2. **Consulter la base de connaissances Kiwix**
-   Demandez à Natacha de chercher de l'information hors ligne (hébergée sur le serveur dédié) :
+2. **Consulter la base de connaissances Kiwix** Demandez à Natacha de chercher de l'information hors ligne (hébergée sur le serveur dédié) :
+
    > *"Natacha, lis-moi un article Kiwix sur l'intrication quantique."*
 
    *Note : Au lieu de lire brutalement les résultats bruts de la recherche, Natacha synthétise et résume le contenu pour vous.*
 
-3. **Interroger la base relationnelle (ChromaDB)**
-   Accédez aux informations personnelles ou contextuelles préalablement enregistrées :
+3. **Interroger la base relationnelle (ChromaDB)** Accédez aux informations personnelles ou contextuelles préalablement enregistrées :
+
    > *"Natacha, qui est Thierry Vieil ?"*
 
-4. **Suivre l'actualité**
-   Natacha interroge périodiquement une dizaine de flux RSS et les stocke dans sa base de données locale :
+4. **Suivre l'actualité** Natacha interroge périodiquement une dizaine de flux RSS et les stocke dans sa base de données locale :
+
    > *"Natacha, parle-moi de l'actualité du dimanche 9 août 2026."*
 
    *Note : Là encore, Natacha évite la simple restitution brute et vous propose un résumé synthétique de l'information disponible.*
@@ -31,6 +31,7 @@ Le système dispose d'un micro-casque USB sans fil ainsi que d'une **dictée voc
 ### Comment enregistrer une nouvelle information ?
 
 Pour alimenter la base de données relationnelle ChromaDB par la voix, formulez simplement votre phrase d'enregistrement :
+
 > *"Natacha, enregistre que Thierry Vieil est né à Lille."*
 
 Si vous posez ultérieurement la question *"Natacha, où est né Thierry Vieil ?"*, Natacha sera en mesure de retrouver la réponse dans sa base ChromaDB.
@@ -41,10 +42,9 @@ Si vous posez ultérieurement la question *"Natacha, où est né Thierry Vieil ?
 * **Redémarrage des services :** *"Natacha, redémarrage des services Natacha"*
 * **Arrêt complet :** *"Natacha, arrêt complet assistante Natacha"*
 
-&nbsp;
+ 
 
-Démonstration :
-[![Vidéo de démo](https://img.youtube.com/vi/ivVGWKrNOFM/hqdefault.jpg)](https://www.youtube.com/watch?v=ivVGWKrNOFM)
+Démonstration : [![Vidéo de démo](https://img.youtube.com/vi/ivVGWKrNOFM/hqdefault.jpg)](https://www.youtube.com/watch?v=ivVGWKrNOFM)
 
 ---
 
@@ -59,34 +59,32 @@ Le projet repose sur une communication distribuée, hybride et sécurisée :
 
 ### Les Piliers du Cluster
 
-* **L'Oreille (Transcription) :** Capture audio et conversion STT (Speech-To-Text) via `medium-Whisper`.
-  ![Oreille Natacha](assets/oreille_natacha_v_1_30.png)
-* **Le Cerveau (Inférence) :** LLM local (`llama.cpp`) pour le raisonnement, la gestion des commandes et la mémoire vectorielle `ChromaDB`.
+* **L'Oreille (Transcription) :** Capture audio et conversion STT (Speech-To-Text) via `medium-Whisper`. ![Oreille Natacha](assets/oreille_natacha_v_1_30.png)
+* **Le Cerveau (Inférence) :** LLM local (`llama.cpp`) accéléré par **Vulkan** (et/ou CPU selon le nœud) pour le raisonnement, la gestion des commandes et la mémoire vectorielle `ChromaDB`.
 * **La Bouche (Synthèse Vocale) :** `XTTS v2` sous PyTorch/CUDA pour une synthèse vocale ultra-réaliste avec clonage de voix, sortie audio physique et diffusion vers le Dashboard.
-* **Natacha - Dashboard (HTTPS) :** Interface web sécurisée (`https://192.168.1.80:8090`) de supervision et de contrôle en temps réel des nœuds (`start` / `stop` / `restart` des services `systemd`), de suivi des flux MQTT et d'interaction vocale locale via navigateur (PC & mobile).
-  ![Nouveau Natacha Dashboard](assets/dashboard-natacha.png)
+* **Natacha - Dashboard (HTTPS) :** Interface web sécurisée (`https://192.168.1.80:8090`) de supervision et de contrôle en temps réel des nœuds (`start` / `stop` / `restart` des services `systemd`), de suivi des flux MQTT et d'interaction vocale locale via navigateur (PC & mobile). ![Nouveau Natacha Dashboard](assets/dashboard-natacha.png)
 * **Serveur de Communication, Savoir & Maintenance (`mqtt-kiwix`) :** Nœud hébergeant le broker MQTT/WSS (`Mosquitto`), le serveur de connaissances hors-ligne (`Kiwix`), le cache de paquets (`apt-cacher-ng`) et l'orchestration `Ansible`.
 
-&nbsp;
+ 
 
 ## 🚀 Compatibilité Matérielle (Multi-Backend)
 
-Le projet exploite les accélérateurs matériels disponibles sur chaque machine :
+Le projet exploite les accélérateurs matériels disponibles sur chaque machine, y compris **Vulkan** pour l'inférence LLM multi-vendeur (`llama.cpp`) sans dépendre exclusivement d'un SDK propriétaire :
 
 | Hardware | Backend Accelerators | Utilisation Optimale |
 | :--- | :--- | :--- |
-| **Intel ULTRA** | Core Ultra 9 185H / 32 Go RAM DDR5 (2x 16 Go 5600 MHz) | Cerveau (Inférence LLM ultra-rapide `llama.cpp`) |
+| **Intel ULTRA** | Core Ultra 9 185H (Arc iGPU via **Vulkan**) / 32 Go RAM DDR5 (2x 16 Go 5600 MHz) | Cerveau (Inférence LLM `llama.cpp` avec déchargement Vulkan) |
 | **Intel Core** | Intel Core i5 14th gen (AVX-512) / 32 Go RAM | Oreille (`medium-Whisper` STT) |
 | **Intel Core** | Intel Core i9 / GPU NVIDIA CUDA | Bouche (`XTTS v2` - Synthèse Vocale) |
 | **AMD Ryzen** | Ryzen 5 / 7 / 16 à 32 Go RAM | Hub `mqtt-kiwix` (Mosquitto WSS, Kiwix ZIM, Dashboard HTTPS & Ansible) |
 
-&nbsp;
+ 
 
 # 🛠️ Installation & Déploiement
 
 ## 📋 Prérequis Système
 
-Le projet Natacha est développé et optimisé pour **Ubuntu 24.04 / 26.04 LTS**. L'utilisation de ces versions garantit la stabilité des flux audio, le support de la reconnaissance vocale locale dans les navigateurs modernes et la gestion propre des environnements Conda.
+Le projet Natacha est développé et optimisé pour **Ubuntu 24.04 / 26.04 LTS**. L'utilisation de ces versions garantit la stabilité des flux audio, le support de la reconnaissance vocale locale dans les navigateurs modernes et la gestion propre des environnements Conda. Pour le backend **Vulkan** du Cerveau, assurez-vous d'avoir les pilotes GPU à jour ainsi que `vulkan-tools` / `glslc` (`vulkaninfo` fonctionnel).
 
 ## 🚀 Installation Rapide (Recommandé)
 
@@ -146,8 +144,7 @@ conda install -c conda-forge pyaudio -y
 pip install -r requirements.txt
 ```
 
-3. **Calibrage Audio et Configuration :**
-   Branchez votre micro-casque et lancez :
+3. **Calibrage Audio et Configuration :** Branchez votre micro-casque et lancez :
 
 ```bash
 python3 setup_audio.py
@@ -187,16 +184,20 @@ systemctl --user enable --now oreille_natacha.service
 
 ## 🧠 Le Cerveau (Nœud Cognitif & LLM)
 
-1. **Compilation de `llama.cpp` :**
+Le Cerveau utilise `llama.cpp` compilé avec le backend **Vulkan** (`-DGGML_VULKAN=ON`) afin de décharger une partie ou la totalité des couches du modèle sur le GPU/iGPU tout en conservant la compatibilité CPU.
+
+1. **Compilation de `llama.cpp` (avec support Vulkan) :**
 
 ```bash
 cd ~
 git clone https://github.com/ggerganov/llama.cpp
 cd llama.cpp
-mkdir build && cd build
-cmake ..
-cmake --build . --config Release
+mkdir -p build && cd build
+cmake .. -DGGML_VULKAN=ON
+cmake --build . --config Release -j
 ```
+
+*(Vérifiez la détection du périphérique Vulkan avec `vulkaninfo --summary` ou `./bin/llama-server --list-devices`.)*
 
 2. **Téléchargement du Modèle :**
 
@@ -219,7 +220,7 @@ pip install -r ~/Natacha-Project/modules/brain/requirements.txt
 ```bash
 cat << EOF > ~/.config/systemd/user/natacha-brain.service
 [Unit]
-Description=Cerveau de Natacha - Serveur Llama.cpp
+Description=Cerveau de Natacha - Serveur Llama.cpp (Vulkan)
 After=network.target
 
 [Service]
@@ -227,6 +228,7 @@ LimitMEMLOCK=infinity
 WorkingDirectory=%h/llama.cpp
 ExecStart=%h/llama.cpp/build/bin/llama-server \
     -m %h/modeles_natacha/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf \
+    --n-gpu-layers 99 \
     --ctx-size 8192 \
     --parallel 1 \
     --threads 6 \
@@ -250,6 +252,8 @@ EOF
 systemctl --user daemon-reload
 systemctl --user enable --now natacha-brain.service
 ```
+
+*(Ajustez `--n-gpu-layers` selon la VRAM/mémoire partagée disponible : `0` pour du 100 % CPU, ou une valeur intermédiaire en cas de saturation Vulkan.)*
 
 ---
 
@@ -312,6 +316,7 @@ systemctl --user enable --now natachamouth.service
 Le module `modules/mqtt-kiwix/` centralise l'interface de contrôle HTTPS, le chiffrement TLS du broker MQTT et la supervision des nœuds via Ansible.
 
 1. **Fonctionnalités clés :**
+
    * **Serveur Web HTTPS (`https_server.py`) :** Sert l'interface du Dashboard sur le port `8090` (`https://192.168.1.80:8090`) à l'aide d'un certificat TLS local (`~/mqtt/data/certs/natacha.crt` et `natacha.key`), créant un contexte sécurisé requis par les navigateurs modernes.
    * **Broker MQTT over WSS :** Communication temps réel chiffrée entre le navigateur et Mosquitto sur le port `9001` (`wss://192.168.1.80:9001`).
    * **Dictée vocale locale & retour audio :** Reconnaissance vocale intégrée directement dans le navigateur (compatible traitement 100 % hors-ligne sous Firefox) avec bouton **🎙️ DICTER** et lecture automatique des réponses audio synthétisées (`natacha/dashboard/audio`).
@@ -354,7 +359,8 @@ Pour alimenter la base de connaissances locale (RAG) sur le serveur dédié :
 ## 📦 Remerciements & Dépendances Clés
 
 * **coqui-ai/TTS (XTTS v2)** - Synthèse vocale neuronale avancée avec clonage de voix.
-* **ggerganov/llama.cpp** - Inférence LLM locale ultra-rapide.
+* **ggerganov/llama.cpp** - Inférence LLM locale ultra-rapide (backends CPU & Vulkan).
+* **Vulkan (Khronos Group)** - Accélération GPU portable pour l'inférence `llama.cpp`.
 * **openai/whisper / Faster-Whisper** - Transcription STT.
 * **Eclipse Paho MQTT & Mosquitto** - Messagerie asynchrone sécurisée (TLS/WSS) du cluster.
 * **chroma-core/chroma** - Mémoire vectorielle à long terme.
