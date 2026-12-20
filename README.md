@@ -76,7 +76,7 @@ Le projet exploite les accélérateurs matériels disponibles sur chaque machine
 | **Intel ULTRA** | Core Ultra 9 185H (Arc iGPU via **Vulkan**) / 32 Go RAM DDR5 (2x 16 Go 5600 MHz) | Cerveau (Inférence LLM `llama.cpp` avec déchargement Vulkan) |
 | **Intel Core** | Intel Core i5 14th gen (AVX-512) / 32 Go RAM | Oreille (`medium-Whisper` STT) |
 | **Intel Core** | Intel Core i9 / GPU NVIDIA CUDA | Bouche (`XTTS v2` - Synthèse Vocale) |
-| **AMD Ryzen** | Ryzen 5 / 7 / 16 à 32 Go RAM | Hub `mqtt-kiwix` (Mosquitto WSS, Kiwix ZIM, Dashboard HTTPS & Ansible) |
+| **AMD Ryzen** | AMD Ryzen 7 5800U/ 16 Go RAM | Hub `mqtt-kiwix` (Mosquitto WSS, Kiwix ZIM, Dashboard HTTPS & Ansible) |
 
  
 
