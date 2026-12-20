@@ -405,3 +405,4 @@ esac
 # --- 3. Finalisation ---
 sudo loginctl enable-linger "$USER"
 echo -e "${GREEN}Installation terminée ! Pensez à vérifier vos fichiers dans /secrets.${NC}"
+
