@@ -301,9 +301,23 @@
             const audioUrl = URL.createObjectURL(blob);
             const audio = new Audio(audioUrl);
             audio.preload = "auto";
-            audio.onended = () => { isPlaying = false; URL.revokeObjectURL(audioUrl); processAudioQueue(); };
-            audio.onerror = () => { isPlaying = false; URL.revokeObjectURL(audioUrl); processAudioQueue(); };
-            setTimeout(() => { audio.play().catch(() => { isPlaying = false; processAudioQueue(); }); }, 250);
+            let started = false;
+            const cleanup = () => {
+                clearTimeout(fallbackTimer);
+                URL.revokeObjectURL(audioUrl);
+                isPlaying = false;
+                processAudioQueue();
+            };
+            const startPlay = () => {
+                if (started) return;
+                started = true;
+                clearTimeout(fallbackTimer);
+                audio.play().catch(cleanup);
+            };
+            audio.oncanplaythrough = startPlay;
+            audio.onended = cleanup;
+            audio.onerror = cleanup;
+            const fallbackTimer = setTimeout(startPlay, 400);
         }
 
         function playBase64Audio(base64Data) { audioQueue.push(base64Data); processAudioQueue(); }
