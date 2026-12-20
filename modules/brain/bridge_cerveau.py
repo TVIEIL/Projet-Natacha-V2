@@ -658,6 +658,11 @@ def traiter_question(question, client_mqtt):
         f"- Conduite : Parle comme une amie. Reste TRÈS naturelle. {consigne_longueur}\n"
     )
 
+
+    prompt += (
+        "- Anti-boucle : ne repose jamais une question déjà posée dans l'historique.\n"
+    )
+
     mots_cours_analyse = [
         "cours",
         "analyse",
