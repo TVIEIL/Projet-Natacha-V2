@@ -218,6 +218,45 @@ ensure_conda_env() {
     fi
 }
 
+# --- Fonction : téléchargement et compilation de llama.cpp avec Vulkan ---
+setup_llama_cpp_vulkan() {
+    local LLAMA_DIR="$HOME/llama.cpp"
+    local MODEL_DIR="$HOME/modeles_natacha"
+    local MODEL_FILE="$MODEL_DIR/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf"
+    local MODEL_URL="https://huggingface.co/bartowski/Mistral-Nemo-Instruct-2407-GGUF/resolve/main/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf"
+
+    echo -e "${YELLOW}Installation des dépendances Vulkan (libvulkan-dev, vulkan-tools, glslc)...${NC}"
+    sudo apt install -y git libvulkan-dev vulkan-tools glslc || sudo apt install -y git libvulkan-dev vulkan-tools
+
+    echo -e "${YELLOW}Vérification des périphériques Vulkan disponibles...${NC}"
+    vulkaninfo --summary 2>/dev/null | head -n 30 || echo -e "${YELLOW}Avertissement : vulkaninfo non concluant (vérifiez les pilotes GPU/iGPU).${NC}"
+
+    if [ ! -d "$LLAMA_DIR/.git" ]; then
+        echo -e "${YELLOW}Clonage de llama.cpp dans $LLAMA_DIR...${NC}"
+        git clone --depth 1 https://github.com/ggerganov/llama.cpp "$LLAMA_DIR"
+    else
+        echo -e "${YELLOW}Mise à jour de llama.cpp dans $LLAMA_DIR...${NC}"
+        git -C "$LLAMA_DIR" pull --ff-only || true
+    fi
+
+    echo -e "${YELLOW}Compilation de llama.cpp avec backend Vulkan (-DGGML_VULKAN=ON)...${NC}"
+    cmake -S "$LLAMA_DIR" -B "$LLAMA_DIR/build" -DGGML_VULKAN=ON -DCMAKE_BUILD_TYPE=Release
+    cmake --build "$LLAMA_DIR/build" --config Release -j"$(nproc)"
+
+    if [ -x "$LLAMA_DIR/build/bin/llama-server" ]; then
+        echo -e "${GREEN}llama-server compilé avec succès.${NC}"
+        "$LLAMA_DIR/build/bin/llama-server" --list-devices 2>/dev/null || true
+    fi
+
+    echo -e "${YELLOW}Téléchargement du modèle GGUF dans $MODEL_DIR...${NC}"
+    mkdir -p "$MODEL_DIR"
+    if command -v wget &> /dev/null; then
+        wget -c -O "$MODEL_FILE" "$MODEL_URL"
+    else
+        curl -L -C - -o "$MODEL_FILE" "$MODEL_URL"
+    fi
+}
+
 # --- 1. Miniconda ---
 if ! command -v conda &> /dev/null && [ ! -f "$HOME/miniconda3/bin/conda" ]; then
     echo "Installation de Miniconda..."
@@ -250,15 +289,17 @@ case $choice in
         ;;
 
     2)
-        echo -e "${GREEN}>>> Configuration CERVEAU...${NC}"
+        echo -e "${GREEN}>>> Configuration CERVEAU (Vulkan)...${NC}"
         sudo apt update && sudo apt install -y build-essential cmake
+        setup_llama_cpp_vulkan
+
         ensure_conda_env "cerveau_natacha"
         "$HOME/miniconda3/envs/cerveau_natacha/bin/pip" install -r "$PROJECT_ROOT/modules/brain/requirements.txt"
 
         deploy_service "brain" "cerveau_natacha"
         deploy_service "brain" "natacha-brain"
         deploy_backup_timers "yes"
-        echo -e "${YELLOW}Nota : Pensez à compiler llama.cpp dans ~/llama.cpp et télécharger Mistral-Nemo-Instruct-2407-Q4_K_M.gguf dans ~/modeles_natacha.${NC}"
+        echo -e "${GREEN}Cerveau prêt : llama.cpp (Vulkan) et modèle Mistral-Nemo installés.${NC}"
         ;;
 
     3)
