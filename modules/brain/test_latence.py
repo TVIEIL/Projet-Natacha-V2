@@ -5,8 +5,9 @@ import requests
 URL = "http://127.0.0.1:8000/v1/chat/completions"
 
 # Prompt minimal pour tester la vitesse brute sans historique
+
 payload = {
-    "model": "phi-3",
+    "model": "Mistral-Nemo-Instruct-2407-Q4_K_M.gguf",
     "messages": [
         {
             "role": "user",
@@ -17,6 +18,7 @@ payload = {
     "temperature": 0.7,
     "max_tokens": 50,
 }
+
 
 print("🚀 Envoi de la requête au serveur LLM...")
 start_time = time.time()
