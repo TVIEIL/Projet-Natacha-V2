@@ -589,6 +589,30 @@ html[data-contraste="fort"] #question-input {
             }
             connectMQTT();
         };
+        
+     let lastPublishedNick = null;
+
+        function publierSessionMqtt(sessionData, forceGreet = false) {
+            const mqttClient = window.client || (typeof client !== "undefined" ? client : null);
+            if (!mqttClient || !mqttClient.isConnected()) {
+                console.warn("[NatachaSession] MQTT non connecté");
+                return;
+            }
+            const nick = (sessionData.nickname || "Joueur").trim() || "Joueur";
+            const payload = JSON.stringify({
+                nickname: nick,
+                voix_preset: sessionData.voix_preset || "neutre",
+                contraste: sessionData.contraste || "normal",
+                source: sessionData.source || "dashboard_ui",
+                greet: Boolean(forceGreet && nick.toLowerCase() !== "joueur" && nick !== lastPublishedNick)
+            });
+            const msg = new Paho.Message(payload);
+            msg.destinationName = "natacha/session/state";
+            msg.retained = true;
+            mqttClient.send(msg);
+            console.log("[NatachaSession] Publié :", payload);
+            lastPublishedNick = nick;
+        }
 
         function sendQuestion() {
             let input = document.getElementById("question-input"), text = input.value.trim();
@@ -651,11 +675,14 @@ function decodeLegacyMqtt(text) {
 
 (function() {
     const fallback = { nickname: "Joueur", voix_preset: "neutre", contraste: "normal" };
+    let lastPublishedNick = null;
+
     function getCurrentSession() {
         return (window.NatachaSession && typeof window.NatachaSession.getSession === "function")
             ? window.NatachaSession.getSession()
             : fallback;
     }
+
     function syncSessionInputs() {
         const s = getCurrentSession();
         const nickEl = document.getElementById("session-nickname");
@@ -665,15 +692,41 @@ function decodeLegacyMqtt(text) {
         if (voixEl) voixEl.value = s.voix_preset || "neutre";
         if (contrastEl) contrastEl.value = s.contraste || "normal";
     }
+
+    function publierSessionMqtt(sessionData, forceGreet = false) {
+         const mqttClient = window.client || (typeof client !== "undefined" ? client : null);
+         if (!mqttClient || !mqttClient.isConnected()) {
+             console.warn("[NatachaSession] MQTT non connecté, publication ignorée");
+             return;
+    }
+    const nick = (sessionData.nickname || "Joueur").trim() || "Joueur";
+    const payload = JSON.stringify({
+        nickname: nick,
+        voix_preset: sessionData.voix_preset || "neutre",
+        contraste: sessionData.contraste || "normal",
+        source: sessionData.source || "dashboard_ui",
+        greet: Boolean(forceGreet && nick.toLowerCase() !== "joueur" && nick !== lastPublishedNick)
+    });
+    const msg = new Paho.Message(payload);
+    msg.destinationName = "natacha/session/state";
+    msg.retained = true;
+    mqttClient.send(msg);
+    console.log("[NatachaSession] Publié sur natacha/session/state :", payload);
+    lastPublishedNick = nick;
+}
+
+
     window.ouvrirModaleSession = function() {
         syncSessionInputs();
         const m = document.getElementById("modal-session");
         if (m) m.style.display = "flex";
     };
+
     window.fermerModaleSession = function() {
         const m = document.getElementById("modal-session");
         if (m) m.style.display = "none";
     };
+
     window.enregistrerSession = function() {
         const current = getCurrentSession();
         const rawNick = (document.getElementById("session-nickname")?.value || "").trim();
@@ -687,14 +740,20 @@ function decodeLegacyMqtt(text) {
         if (window.NatachaSession && typeof window.NatachaSession.saveSession === "function") {
             window.NatachaSession.saveSession(next);
         }
+        publierSessionMqtt(next, true);
         window.fermerModaleSession();
     };
+
     window.reinitialiserSession = function() {
+        const resetData = { ...fallback, source: "dashboard_reset" };
         if (window.NatachaSession && typeof window.NatachaSession.saveSession === "function") {
-            window.NatachaSession.saveSession({ ...fallback, source: "dashboard_reset" });
+            window.NatachaSession.saveSession(resetData);
         }
+        lastPublishedNick = null;
+        publierSessionMqtt(resetData, false);
         syncSessionInputs();
     };
+
     document.addEventListener("DOMContentLoaded", () => {
         syncSessionInputs();
         if (window.NatachaSession && typeof window.NatachaSession.onSessionChange === "function") {
@@ -705,3 +764,4 @@ function decodeLegacyMqtt(text) {
 </script>
 </body>
 </html>
+
