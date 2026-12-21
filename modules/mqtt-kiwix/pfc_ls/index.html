@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PFC-Lézard-Spock — Thierry vs Natacha</title>
+<title>PFC-Lézard-Spock — Joueur vs Natacha</title>
 <style>
   :root {
     --bg: #0a0f14; --panel: #121a22; --border: #253342;
@@ -39,7 +39,7 @@
 <body>
 <div class="wrap">
   <div class="topbar">
-    <h1>🖖 PFC-Lézard-Spock — Thierry vs Natacha</h1>
+    <h1>🖖 PFC-Lézard-Spock — Joueur vs Natacha</h1>
     <div class="actions">
       <a href="/"><button type="button">← Retour Dashboard</button></a>
       <button type="button" class="primary" id="btn-reset">Nouvelle partie</button>
@@ -54,7 +54,7 @@
   </div>
 
   <div class="scores">
-    <div class="card"><div class="k">Thierry</div><div class="v" id="s-user">0</div></div>
+    <div class="card"><div class="k">Joueur</div><div class="v" id="s-user">0</div></div>
     <div class="card"><div class="k">Natacha</div><div class="v" id="s-bot">0</div></div>
     <div class="card"><div class="k">Égalités</div><div class="v" id="s-draw">0</div></div>
     <div class="card"><div class="k">Série Thierry</div><div class="v" id="s-streak">0</div></div>
@@ -140,7 +140,7 @@ function play(u) {
 
   const v = document.getElementById("verdict");
   v.className = "verdict " + outcome;
-  v.textContent = outcome === "win" ? "Victoire Thierry" : outcome === "lose" ? "Natacha gagne" : "Égalité";
+  v.textContent = outcome === "win" ? "Victoire Joueur" : outcome === "lose" ? "Natacha gagne" : "Égalité";
 
   const line = (state.sameCount >= 3) ? LINES.spam : pick(LINES[outcome]);
   document.getElementById("natacha-line").textContent = line;
