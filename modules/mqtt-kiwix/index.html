@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-title-template="Natacha — {nickname}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -163,11 +163,46 @@
     background: rgba(57, 255, 20, 0.12);
     border-color: #39FF14;
 }
+
+.session-btn {
+    background: #0d1f14; color: #39FF14; border: 1px solid #00FF66;
+    border-radius: 4px; padding: 6px 12px; cursor: pointer;
+    font-family: monospace; font-weight: bold; font-size: 12px;
+}
+.session-btn:hover { background: #006633; color: #fff; }
+.session-backdrop {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0, 0, 0, 0.82); z-index: 9998;
+    align-items: center; justify-content: center;
+}
+.session-box {
+    background: #0a0f0a; border: 1px solid #00FF66; border-radius: 6px;
+    padding: 20px; max-width: 420px; width: 92%;
+    box-shadow: 0 0 20px rgba(0, 255, 102, 0.25);
+}
+.session-box h3 { margin-top: 0; color: #00FF66; }
+.session-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-size: 13px; }
+.session-field input, .session-field select {
+    background: #050505; color: #39FF14; border: 1px solid #1f4d2e;
+    border-radius: 4px; padding: 8px; font-family: monospace;
+}
+.session-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+html[data-contraste="fort"] body { background: #000000; color: #ffffff; }
+html[data-contraste="fort"] .node-card,
+html[data-contraste="fort"] .cluster-header,
+html[data-contraste="fort"] #messages,
+html[data-contraste="fort"] .session-box { border-color: #ffffff; }
+
 </style>
 </head>
 <body>
 
-    <h1>🌐 Natacha - Dashboard MQTT Local</h1>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid #1a1a1a;padding-bottom:10px;">
+        <h1 style="margin:0;border:none;padding:0;">🌐 Natacha - Dashboard MQTT Local</h1>
+        <button type="button" class="session-btn" onclick="ouvrirModaleSession()">
+            👤 Session : <span data-nickname>Joueur</span>
+        </button>
+    </div>
     <div id="status" class="disconnected">État : Connexion en cours...</div>
 
     <div id="input-container">
@@ -223,6 +258,39 @@
             </div>
         </div>
     </div>
+    <div id="modal-session" class="session-backdrop" onclick="fermerModaleSession()">
+        <div class="session-box" onclick="event.stopPropagation()">
+            <h3>👤 Profil &amp; Session Natacha</h3>
+            <div class="session-field">
+                <label for="session-nickname">Surnom</label>
+                <input type="text" id="session-nickname" maxlength="32" placeholder="Joueur">
+            </div>
+            <div class="session-field">
+                <label for="session-voix">Preset vocal</label>
+                <select id="session-voix">
+                    <option value="neutre">neutre</option>
+                    <option value="dynamique">dynamique</option>
+                    <option value="calme">calme</option>
+                </select>
+            </div>
+            <div class="session-field">
+                <label for="session-contraste">Contraste</label>
+                <select id="session-contraste">
+                    <option value="normal">normal</option>
+                    <option value="fort">fort</option>
+                </select>
+            </div>
+            <div class="session-actions">
+                <button type="button" class="btn-cancel" onclick="reinitialiserSession()">Réinitialiser</button>
+                <div style="display:flex;gap:8px;">
+                    <button type="button" class="btn-cancel" onclick="fermerModaleSession()">Annuler</button>
+                    <button type="button" class="retro-btn" style="padding:8px 14px;" onclick="enregistrerSession()">Enregistrer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
     <script>
         let client;
         let audioQueue = [];
@@ -568,6 +636,60 @@ function decodeLegacyMqtt(text) {
         chk.addEventListener("change", applyAudioFilter);
         document.addEventListener("DOMContentLoaded", applyAudioFilter);
     }
+})();
+
+(function() {
+    const fallback = { nickname: "Joueur", voix_preset: "neutre", contraste: "normal" };
+    function getCurrentSession() {
+        return (window.NatachaSession && typeof window.NatachaSession.getSession === "function")
+            ? window.NatachaSession.getSession()
+            : fallback;
+    }
+    function syncSessionInputs() {
+        const s = getCurrentSession();
+        const nickEl = document.getElementById("session-nickname");
+        const voixEl = document.getElementById("session-voix");
+        const contrastEl = document.getElementById("session-contraste");
+        if (nickEl) nickEl.value = s.nickname || "Joueur";
+        if (voixEl) voixEl.value = s.voix_preset || "neutre";
+        if (contrastEl) contrastEl.value = s.contraste || "normal";
+    }
+    window.ouvrirModaleSession = function() {
+        syncSessionInputs();
+        const m = document.getElementById("modal-session");
+        if (m) m.style.display = "flex";
+    };
+    window.fermerModaleSession = function() {
+        const m = document.getElementById("modal-session");
+        if (m) m.style.display = "none";
+    };
+    window.enregistrerSession = function() {
+        const current = getCurrentSession();
+        const rawNick = (document.getElementById("session-nickname")?.value || "").trim();
+        const next = {
+            ...current,
+            nickname: rawNick || "Joueur",
+            voix_preset: document.getElementById("session-voix")?.value || "neutre",
+            contraste: document.getElementById("session-contraste")?.value || "normal",
+            source: "dashboard_ui"
+        };
+        if (window.NatachaSession && typeof window.NatachaSession.saveSession === "function") {
+            window.NatachaSession.saveSession(next);
+        }
+        window.fermerModaleSession();
+    };
+    window.reinitialiserSession = function() {
+        if (window.NatachaSession && typeof window.NatachaSession.saveSession === "function") {
+            window.NatachaSession.saveSession({ ...fallback, source: "dashboard_reset" });
+        }
+        syncSessionInputs();
+    };
+    document.addEventListener("DOMContentLoaded", () => {
+        syncSessionInputs();
+        if (window.NatachaSession && typeof window.NatachaSession.onSessionChange === "function") {
+            window.NatachaSession.onSessionChange(syncSessionInputs);
+        }
+    });
 })();
 </script>
 </body>
