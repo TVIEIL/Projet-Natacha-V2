@@ -711,6 +711,18 @@ def traiter_question(question, client_mqtt):
 
         # Jusqu'à 3 passes automatiques si finish_reason == "length"
         for passe in range(5):
+            # --- BEGIN NATACHA PROMPT SESSION ---
+            _sess = get_session_state()
+            _nick = (_sess.get("nickname") or "").strip()
+            _voix = (_sess.get("voix_preset") or "neutre").strip()
+            if _nick and _nick.lower() not in ("joueur", "inconnu", "anonyme"):
+                prompt = (
+                    f"[Session active : l'interlocuteur s'appelle {_nick}. "
+                    f"Si on te demande son prénom ou nickname, réponds {_nick}. "
+                    f"Préférence vocale : {_voix}. Ne mentionne pas ce tag.]\n"
+                    + prompt
+                )
+            # --- END NATACHA PROMPT SESSION ---
             messages_llm = [{"role": "system", "content": prompt}]
             messages_llm.extend(purger_historique_entries(list(historique_chat)))
             messages_llm.append({"role": "user", "content": question})
@@ -889,7 +901,7 @@ def handle_module_llm_request(client, module_id: str, payload_str: str):
         body = {
             "model": req.get("model", "local-model"),
             "messages": [
-                {"role": "system", "content": req.get("system_prompt", "")},
+                {"role": "system", "content": (req.get("system_prompt", "") + (f"\n[Session active : interlocuteur = {nick_mod}]" if (nick_mod := (get_session_state().get("nickname") or "").strip()) and nick_mod.lower() not in ("joueur", "inconnu", "anonyme") else ""))},
                 {"role": "user", "content": req.get("user_prompt", "")},
             ],
             "temperature": req.get("temperature", 0.3),
@@ -919,7 +931,74 @@ def handle_module_llm_request(client, module_id: str, payload_str: str):
 
 
 
+# --- BEGIN NATACHA SESSION STATE ---
+import hashlib as _session_hashlib
+import json as _session_json
+import threading as _session_threading
+import time as _session_time
+
+_SESSION_LOCK = _session_threading.Lock()
+SESSION_STATE = {
+    "nickname": "Joueur",
+    "voix_preset": "neutre",
+    "contraste": "normal",
+    "source": "",
+}
+_LAST_GREET_SIG = None
+_LAST_GREET_TS = 0.0
+_GREET_COOLDOWN_SEC = 15.0
+
+def get_session_state():
+    with _SESSION_LOCK:
+        return dict(SESSION_STATE)
+
+def handle_session_state(payload_bytes, client):
+    global _LAST_GREET_SIG, _LAST_GREET_TS
+    try:
+        raw = payload_bytes.decode("utf-8", errors="replace") if isinstance(payload_bytes, (bytes, bytearray)) else str(payload_bytes)
+        data = _session_json.loads(raw)
+    except Exception as e:
+        print(f"⚠️ [SESSION] JSON invalide : {e}", flush=True)
+        return
+
+    nickname = str(data.get("nickname") or "Joueur").strip() or "Joueur"
+    voix_preset = str(data.get("voix_preset") or "neutre").strip()
+    contraste = str(data.get("contraste") or "normal").strip()
+    source = str(data.get("source") or "").strip()
+    greet = bool(data.get("greet", False))
+
+    with _SESSION_LOCK:
+        SESSION_STATE.update({
+            "nickname": nickname,
+            "voix_preset": voix_preset,
+            "contraste": contraste,
+            "source": source,
+        })
+
+    nick_norm = nickname.lower()
+    if not greet or nick_norm in ("", "joueur"):
+        return
+
+    now = _session_time.monotonic()
+    sig = _session_hashlib.sha1(f"{nick_norm}|{source}".encode("utf-8")).hexdigest()[:10]
+    with _SESSION_LOCK:
+        if _LAST_GREET_SIG == sig and (now - _LAST_GREET_TS) < _GREET_COOLDOWN_SEC:
+            return
+        _LAST_GREET_SIG = sig
+        _LAST_GREET_TS = now
+
+    phrase = f"Salut {nickname}"
+    print(f"👋 [SESSION] Accueil déclenché : {phrase}", flush=True)
+    try:
+        client.publish(TOPIC_REPONSE, phrase)
+    except Exception as e:
+        print(f"⚠️ [SESSION] Erreur publish {TOPIC_REPONSE} : {e}", flush=True)
+# --- END NATACHA SESSION STATE ---
+
 def on_message(client, userdata, msg):
+    if msg.topic == "natacha/session/state":
+        handle_session_state(msg.payload, client)
+        return
     global oeil_statut, oeil_veste, oeil_emotion, en_traitement, buffer_oeil
     p = msg.payload.decode()
 
@@ -987,7 +1066,8 @@ def on_connect(client, userdata, flags, reason_code, properties):
             (TOPIC_RAZ, 0),
             (TOPIC_OEIL_DETECTION, 0),
             ("natacha/system/save_context", 0),
-            ("natacha/modules/+/llm_request",0)
+            ("natacha/modules/+/llm_request",0),
+            ("natacha/session/state", 0)
         ])
         print("📡 [MQTT] Connecté et abonné aux topics.", flush=True)
     else:
