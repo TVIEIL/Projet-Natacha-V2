@@ -1,14 +1,23 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-title-template="PFC-Lézard-Spock — {nickname} vs Natacha">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PFC-Lézard-Spock — Joueur vs Natacha</title>
+<script src="/shared/natacha-session.js"></script>
 <style>
   :root {
     --bg: #0a0f14; --panel: #121a22; --border: #253342;
     --text: #e6edf3; --muted: #8b9bb0; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --ko: #ef4444;
   }
+    html[data-contraste="fort"] {
+    --bg: #000000;
+    --panel: #0d1117;
+    --border: #ffffff;
+    --text: #ffffff;
+    --muted: #d0d7de;
+  }
+
   * { box-sizing: border-box; }
   body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
   .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
@@ -39,7 +48,7 @@
 <body>
 <div class="wrap">
   <div class="topbar">
-    <h1>🖖 PFC-Lézard-Spock — Joueur vs Natacha</h1>
+    <h1>🖖 PFC-Lézard-Spock — <span data-nickname>Joueur</span> vs Natacha</h1>
     <div class="actions">
       <a href="/"><button type="button">← Retour Dashboard</button></a>
       <button type="button" class="primary" id="btn-reset">Nouvelle partie</button>
@@ -54,10 +63,10 @@
   </div>
 
   <div class="scores">
-    <div class="card"><div class="k">Joueur</div><div class="v" id="s-user">0</div></div>
+    <div class="card"><div class="k"><span data-nickname>Joueur</span></div><div class="v" id="s-user">0</div></div>
     <div class="card"><div class="k">Natacha</div><div class="v" id="s-bot">0</div></div>
     <div class="card"><div class="k">Égalités</div><div class="v" id="s-draw">0</div></div>
-    <div class="card"><div class="k">Série Thierry</div><div class="v" id="s-streak">0</div></div>
+    <div class="card"><div class="k">Série <span data-nickname>Joueur</span></div><div class="v" id="s-streak">0</div></div>
   </div>
 
   <div class="card">
@@ -113,6 +122,17 @@ let state = { user: 0, bot: 0, draw: 0, streak: 0, lastUser: null, sameCount: 0,
 const byId = Object.fromEntries(ITEMS.map(x => [x.id, x]));
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
+let session = window.NatachaSession
+  ? window.NatachaSession.getSession()
+  : { nickname: "Joueur", voix_preset: "neutre", contraste: "normal" };
+
+if (window.NatachaSession && typeof window.NatachaSession.onSessionChange === "function") {
+  window.NatachaSession.onSessionChange((nextSession) => {
+    session = nextSession;
+  });
+}
+
+
 function renderChoices() {
   const box = document.getElementById("choices");
   ITEMS.forEach(it => {
@@ -140,8 +160,13 @@ function play(u) {
 
   const v = document.getElementById("verdict");
   v.className = "verdict " + outcome;
-  v.textContent = outcome === "win" ? "Victoire Joueur" : outcome === "lose" ? "Natacha gagne" : "Égalité";
-
+  const nick = (session && session.nickname) || "Joueur";
+  v.textContent = outcome === "win"
+   ? `Victoire ${nick}`
+   : outcome === "lose"
+    ? "Natacha gagne"
+    : "Égalité";
+    
   const line = (state.sameCount >= 3) ? LINES.spam : pick(LINES[outcome]);
   document.getElementById("natacha-line").textContent = line;
 

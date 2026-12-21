@@ -1,14 +1,24 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr"  data-title-template="Pendu Natacha — {nickname}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pendu Natacha</title>
+<script src="/shared/natacha-session.js"></script>
 <style>
   :root {
     --bg: #0a0a0a; --panel: #121814; --border: #233829;
     --text: #e6f2ea; --muted: #8aa394; --neon: #39FF14; --ko: #ef4444; --ok: #22c55e;
   }
+  
+    html[data-contraste="fort"] {
+    --bg: #000000;
+    --panel: #0d1117;
+    --border: #ffffff;
+    --text: #ffffff;
+    --muted: #d0d7de;
+  }
+
   * { box-sizing: border-box; }
   body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
   .wrap { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
@@ -33,6 +43,7 @@
 <div class="wrap">
   <div class="topbar">
     <h2 style="margin:0;color:var(--neon);">🪢 Pendu Natacha</h2>
+    <span style="color:var(--muted);font-size:.95rem;white-space:nowrap;">Joueur : <strong data-nickname>Joueur</strong></span>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
       <select id="theme">
         <option value="RF & Radio">RF & Radio</option>
@@ -61,9 +72,11 @@
     <div>
       <div class="word" id="word"></div>
       <div class="meta">
+        <span>Joueur : <strong data-nickname>Joueur</strong></span>
         <span>Erreurs : <strong id="err">0</strong>/6</span>
         <span>Victoires : <strong id="wins">0</strong></span>
       </div>
+
       <div class="natacha-box" id="natacha-msg">Natacha : Choisis une lettre. Je n'interviens que si tu sèches (ou si tu perds).</div>
     </div>
   </div>
@@ -81,6 +94,17 @@ const BANK = {
 };
 const MAX_ERR = 6;
 let secret = "", guessed = new Set(), wrong = [], hintsLeft = 2, wins = 0, over = false;
+
+let session = window.NatachaSession
+  ? window.NatachaSession.getSession()
+  : { nickname: "Joueur", voix_preset: "neutre", contraste: "normal" };
+
+if (window.NatachaSession && typeof window.NatachaSession.onSessionChange === "function") {
+  window.NatachaSession.onSessionChange((nextSession) => {
+    session = nextSession;
+  });
+}
+
 
 function currentPattern() {
   return secret.split("").map(c => guessed.has(c) ? c : "_").join(" ");

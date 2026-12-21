@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr"  data-title-template="⚓ Bataille Navale — {nickname} vs Natacha">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>⚓ Bataille Navale — Natacha</title>
+  <script src="/shared/natacha-session.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -17,6 +18,14 @@
       --hit: #f97316;
       --sunk: #dc2626;
     }
+    
+    html[data-contraste="fort"] {
+    --bg: #000000;
+    --panel: #0d1117;
+    --border: #ffffff;
+    --text: #ffffff;
+    --muted: #d0d7de;
+   }
 
     * { box-sizing: border-box; }
     body {
@@ -198,7 +207,7 @@
 <body>
 
   <div class="topbar">
-    <h1>⚓ Bataille Navale — Thierry vs Natacha</h1>
+    <h1>⚓ Bataille Navale — <span data-nickname>Joueur</span> vs Natacha</h1>
     <div style="display:flex; gap:10px;">
       <a href="/" class="btn btn-secondary">← Retour Dashboard</a>
       <button id="btn-reset" class="btn">Nouvelle partie</button>
@@ -244,6 +253,18 @@
     const ROWS = ["A","B","C","D","E","F","G","H","I","J"];
     const COLS = [1,2,3,4,5,6,7,8,9,10];
     let isBusy = false;
+
+    let session = window.NatachaSession
+    ? window.NatachaSession.getSession()
+    : { nickname: "Joueur", voix_preset: "neutre", contraste: "normal" };
+
+    if (window.NatachaSession && typeof window.NatachaSession.onSessionChange === "function") {
+      window.NatachaSession.onSessionChange((nextSession) => {
+      session = nextSession;
+      // Si tu as un affichage dynamique qui dépend de session en JS, rafraîchis-le ici
+      // ex. si un jour tu affiches session.voix_preset ou un badge dédié
+     });
+    }
 
     function buildGrid(containerId, boardData, isEnemy, winner) {
       const container = document.getElementById(containerId);
