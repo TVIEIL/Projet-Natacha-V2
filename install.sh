@@ -64,7 +64,7 @@ echo "4) Le Hub (MQTT / Kiwix / Dashboard)"
 echo "5) Quitter"
 read -r -p "Votre choix [1-5] : " choice
 
-if [[ "$choice" == "5" || -z "$choice" ]]; then
+if [[ "$choice" == "5" \vert{}\vert{} -z "$choice" ]]; then
     echo "Annulation."
     exit 0
 fi
@@ -85,45 +85,99 @@ NAS_MOUNT="/mnt/nas"
 if ! hostname -I | grep -qw "$NAS_IP"; then
     echo -e "${YELLOW}Configuration du montage NFS vers nas-natacha ($NAS_IP)...${NC}"
     sudo mkdir -p "$NAS_MOUNT"
-    FSTAB_ENTRY="${NAS_IP}:${NAS_EXPORT} ${NAS_MOUNT} nfs defaults,_netdev,nofail,soft,timeo=30,retrans=2 0 0"
+    FSTAB_ENTRY="${NAS_IP}:${NAS_EXPORT}${NAS_MOUNT} nfs defaults,_netdev,nofail,soft,timeo=30,retrans=2 0 0"
     if ! grep -qF "${NAS_IP}:${NAS_EXPORT}" /etc/fstab; then
         echo "$FSTAB_ENTRY" | sudo tee -a /etc/fstab > /dev/null
         echo -e "${GREEN}Entrée ajoutée dans /etc/fstab.${NC}"
     fi
     if ! mountpoint -q "$NAS_MOUNT"; then
-        sudo mount "$NAS_MOUNT" 2>/dev/null || echo -e "${YELLOW}NAS hors ligne ou injoignable pour le moment (montage ignoré sans erreur).${NC}"
+        sudo mount "$NAS_MOUNT" 2>/dev/null \vert{}\vert{} echo -e "${YELLOW}NAS hors ligne ou injoignable pour le moment (montage ignoré sans erreur).${NC}"
     fi
 fi
+
+# --- Résolution du chemin du script de sauvegarde config ---
+resolve_backup_config_script() {
+    if [ -x "$PROJECT_ROOT/scripts/backup_config_nas.sh" ]; then
+        echo "$PROJECT_ROOT/scripts/backup_config_nas.sh"
+    elif [ -x "$HOME/Natacha-Project/scripts/backup_config_nas.sh" ]; then
+        echo "$HOME/Natacha-Project/scripts/backup_config_nas.sh"
+    else
+        echo "$PROJECT_ROOT/scripts/backup_config_nas.sh"
+    fi
+}
 
 # --- Fonction pour installer un service systemd utilisateur ---
 deploy_service() {
     local MODULE_PATH=$1
     local SERVICE_NAME=$2
+    local SRC_SERVICE="$PROJECT_ROOT/scripts_systemd/$MODULE_PATH/$SERVICE_NAME.service"
+
+    if [ ! -f "$SRC_SERVICE" ]; then
+        echo -e "${YELLOW}Avertissement : unité utilisateur introuvable ($SRC_SERVICE), étape ignorée.${NC}"
+        return 0
+    fi
 
     echo -e "${GREEN}Installation du service utilisateur $SERVICE_NAME...${NC}"
     mkdir -p "$HOME/.config/systemd/user/"
     local TARGET_SERVICE="$HOME/.config/systemd/user/$SERVICE_NAME.service"
 
-    cp "$PROJECT_ROOT/scripts_systemd/$MODULE_PATH/$SERVICE_NAME.service" "$TARGET_SERVICE"
+    cp "$SRC_SERVICE" "$TARGET_SERVICE"
 
     sed -i "s/vieil/$CURRENT_USER/g" "$TARGET_SERVICE"
-    sed -i "s|%h|$HOME|g" "$TARGET_SERVICE"
+    sed -i "s|%h|$HOME\vert{}g" "$TARGET_SERVICE"
 
     local RUN_DIR="/run/user/$(id -u)"
-    sed -i "/^\[Service\]/a Environment=\"DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN_DIR/bus\"" "$TARGET_SERVICE"
-    sed -i "/^\[Service\]/a Environment=\"PULSE_SERVER=unix:$RUN_DIR/pulse/native\"" "$TARGET_SERVICE"
-    sed -i "/^\[Service\]/a Environment=\"XDG_RUNTIME_DIR=$RUN_DIR\"" "$TARGET_SERVICE"
+    sed -i "/^[Service]/a Environment=\"DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN_DIR/bus\"" "$TARGET_SERVICE"
+    sed -i "/^[Service]/a Environment=\"PULSE_SERVER=unix:$RUN_DIR/pulse/native\"" "$TARGET_SERVICE"
+    sed -i "/^[Service]/a Environment=\"XDG_RUNTIME_DIR=$RUN_DIR\"" "$TARGET_SERVICE"
 
     systemctl --user daemon-reload
     systemctl --user enable "$SERVICE_NAME.service"
-    echo -e "${GREEN}Service $SERVICE_NAME configuré et activé pour l'utilisateur $CURRENT_USER !${NC}"
+    echo -e "${GREEN}Service$SERVICE_NAME configuré et activé pour l'utilisateur $CURRENT_USER !${NC}"
+}
+
+# --- Fonction pour installer l'agent MQTT utilisateur de supervision ---
+deploy_agent_service() {
+    local dst="$HOME/.config/systemd/user/natacha-agent.service"
+    local src="$PROJECT_ROOT/scripts_systemd/common/natacha-agent.service"
+    mkdir -p "$HOME/.config/systemd/user" "$HOME/natacha_agent"
+
+    if [ -f "$src" ]; then
+        cp "$src" "$dst"
+        sed -i "s/vieil/$CURRENT_USER/g; s|%h|$HOME\vert{}g" "$dst"
+    else
+        cat <<EOF > "$dst"
+[Unit]
+Description=Agent MQTT de supervision des services Natacha
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 $HOME/natacha_agent/agent_services.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+EOF
+    fi
+
+    systemctl --user daemon-reload
+    systemctl --user enable --now natacha-agent.service
+    echo -e "${GREEN}Agent MQTT natacha-agent.service configuré et démarré !${NC}"
 }
 
 # --- Fonction pour installer les timers de sauvegarde NAS ---
 deploy_backup_timers() {
     local INCLUDE_CHROMA=$1
+    local BACKUP_CONFIG_SCRIPT
+    BACKUP_CONFIG_SCRIPT="$(resolve_backup_config_script)"
+
     mkdir -p "$HOME/.config/systemd/user"
     chmod +x "$PROJECT_ROOT/scripts/"*.sh 2>/dev/null || true
+
+    if [ ! -f "$BACKUP_CONFIG_SCRIPT" ]; then
+        echo -e "${YELLOW}Attention :$BACKUP_CONFIG_SCRIPT introuvable (le timer sera activé, à vérifier).${NC}"
+    fi
 
     cat <<EOF > "$HOME/.config/systemd/user/natacha-backup-config.service"
 [Unit]
@@ -133,7 +187,7 @@ Description=Sauvegarde résiliente du code et des configs vers nas-natacha
 Type=oneshot
 Nice=19
 IOSchedulingClass=idle
-ExecStart=$PROJECT_ROOT/scripts/backup_config_nas.sh
+ExecStart=$BACKUP_CONFIG_SCRIPT
 EOF
 
     cat <<EOF > "$HOME/.config/systemd/user/natacha-backup-config.timer"
@@ -154,7 +208,7 @@ EOF
 
     if [[ "$INCLUDE_CHROMA" == "yes" ]]; then
         if [[ ! -x "$PROJECT_ROOT/scripts/backup_chroma_nas.sh" ]]; then
-            echo -e "${YELLOW}Attention : $PROJECT_ROOT/scripts/backup_chroma_nas.sh introuvable ou non exécutable.${NC}"
+            echo -e "${YELLOW}Attention :$PROJECT_ROOT/scripts/backup_chroma_nas.sh introuvable ou non exécutable.${NC}"
         fi
         cat <<EOF > "$HOME/.config/systemd/user/natacha-backup-chroma.service"
 [Unit]
@@ -191,18 +245,46 @@ EOF
 deploy_system_service() {
     local MODULE_PATH=$1
     local SERVICE_NAME=$2
+    local SRC_SERVICE="$PROJECT_ROOT/scripts_systemd/$MODULE_PATH/$SERVICE_NAME.service"
+
+    if [ ! -f "$SRC_SERVICE" ]; then
+        echo -e "${YELLOW}Avertissement : unité système introuvable ($SRC_SERVICE), étape ignorée.${NC}"
+        return 0
+    fi
 
     echo -e "${GREEN}Installation du service système $SERVICE_NAME...${NC}"
     local TMP_SERVICE="/tmp/$SERVICE_NAME.service"
-    cp "$PROJECT_ROOT/scripts_systemd/$MODULE_PATH/$SERVICE_NAME.service" "$TMP_SERVICE"
+    cp "$SRC_SERVICE" "$TMP_SERVICE"
 
     sed -i "s/vieil/$CURRENT_USER/g" "$TMP_SERVICE"
-    sed -i "s|/home/vieil|$HOME|g" "$TMP_SERVICE"
+    sed -i "s|/home/vieil|$HOME\vert{}g" "$TMP_SERVICE"
 
     sudo mv "$TMP_SERVICE" "/etc/systemd/system/$SERVICE_NAME.service"
     sudo systemctl daemon-reload
     sudo systemctl enable --now "$SERVICE_NAME.service"
     echo -e "${GREEN}Service système $SERVICE_NAME configuré et démarré !${NC}"
+}
+
+# --- Fonction : drop-in override du Dashboard HTTPS ---
+ensure_dashboard_override() {
+    local OVERRIDE_DIR="/etc/systemd/system/natacha-dashboard.service.d"
+    local SRC_OVERRIDE="$PROJECT_ROOT/scripts_systemd/mqtt-kiwix/natacha-dashboard.service.d/override.conf"
+
+    if [ ! -d "/etc/systemd/system/natacha-dashboard.service.d" ] && [ ! -f "/etc/systemd/system/natacha-dashboard.service" ]; then
+        return 0
+    fi
+
+    sudo mkdir -p "$OVERRIDE_DIR"
+    if [ -f "$SRC_OVERRIDE" ]; then
+        sudo cp "$SRC_OVERRIDE" "$OVERRIDE_DIR/override.conf"
+    elif [ ! -f "$OVERRIDE_DIR/override.conf" ]; then
+        sudo tee "$OVERRIDE_DIR/override.conf" > /dev/null <<'EOF'
+[Service]
+Environment="NATACHA_PENDU_LLM=1"
+Environment="NATACHA_PENDU_MQTT_TIMEOUT=25.0"
+EOF
+    fi
+    sudo systemctl daemon-reload
 }
 
 # --- Fonction utilitaire pour créer un environnement Conda s'il n'existe pas ---
@@ -219,178 +301,4 @@ ensure_conda_env() {
 setup_llama_cpp_vulkan() {
     local LLAMA_DIR="$HOME/llama.cpp"
     local MODEL_DIR="$HOME/modeles_natacha"
-    local MODEL_FILE="$MODEL_DIR/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf"
-    local MODEL_URL="https://huggingface.co/bartowski/Mistral-Nemo-Instruct-2407-GGUF/resolve/main/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf"
-
-    echo -e "${YELLOW}Installation des dépendances Vulkan (libvulkan-dev, vulkan-tools, glslc)...${NC}"
-    sudo apt install -y git libvulkan-dev vulkan-tools glslc || sudo apt install -y git libvulkan-dev vulkan-tools
-
-    echo -e "${YELLOW}Vérification des périphériques Vulkan disponibles...${NC}"
-    vulkaninfo --summary 2>/dev/null | head -n 30 || echo -e "${YELLOW}Avertissement : vulkaninfo non concluant (vérifiez les pilotes GPU/iGPU).${NC}"
-
-    if [ ! -d "$LLAMA_DIR/.git" ]; then
-        echo -e "${YELLOW}Clonage de llama.cpp dans $LLAMA_DIR...${NC}"
-        git clone --depth 1 https://github.com/ggerganov/llama.cpp "$LLAMA_DIR"
-    else
-        echo -e "${YELLOW}Mise à jour de llama.cpp dans $LLAMA_DIR...${NC}"
-        git -C "$LLAMA_DIR" pull --ff-only || true
-    fi
-
-    echo -e "${YELLOW}Compilation de llama.cpp avec backend Vulkan (-DGGML_VULKAN=ON)...${NC}"
-    cmake -S "$LLAMA_DIR" -B "$LLAMA_DIR/build" -DGGML_VULKAN=ON -DCMAKE_BUILD_TYPE=Release
-    cmake --build "$LLAMA_DIR/build" --config Release -j"$(nproc)"
-
-    if [ -x "$LLAMA_DIR/build/bin/llama-server" ]; then
-        echo -e "${GREEN}llama-server compilé avec succès.${NC}"
-        "$LLAMA_DIR/build/bin/llama-server" --list-devices 2>/dev/null || true
-    fi
-
-    echo -e "${YELLOW}Téléchargement du modèle GGUF dans $MODEL_DIR...${NC}"
-    mkdir -p "$MODEL_DIR"
-    if command -v wget &> /dev/null; then
-        wget -c -O "$MODEL_FILE" "$MODEL_URL"
-    else
-        curl -L -C - -o "$MODEL_FILE" "$MODEL_URL"
-    fi
-}
-
-# --- 1. Miniconda ---
-if ! command -v conda &> /dev/null && [ ! -f "$HOME/miniconda3/bin/conda" ]; then
-    echo "Installation de Miniconda..."
-    wget -q https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O /tmp/miniconda.sh
-    bash /tmp/miniconda.sh -b -p "$HOME/miniconda3"
-    rm -f /tmp/miniconda.sh
-    "$HOME/miniconda3/bin/conda" init bash
-fi
-
-export PATH="$HOME/miniconda3/bin:$PATH"
-
-echo "Vérification des conditions d'utilisation de Conda..."
-"$HOME/miniconda3/bin/conda" tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main || true
-"$HOME/miniconda3/bin/conda" tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r || true
-
-# --- 2. Installation par module ---
-export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-
-case "$choice" in
-    1)
-        echo -e "${GREEN}>>> Configuration OREILLE...${NC}"
-        sudo apt update && sudo apt install -y ffmpeg gstreamer1.0-tools portaudio19-dev
-        ensure_conda_env "oreille_natacha"
-        "$HOME/miniconda3/envs/oreille_natacha/bin/pip" install -r "$PROJECT_ROOT/modules/ear/requirements.txt"
-
-        deploy_service "ear" "oreille_natacha"
-        deploy_service "ear" "gstream_natacha"
-        deploy_backup_timers "no"
-        ;;
-
-    2)
-        echo -e "${GREEN}>>> Configuration CERVEAU (Vulkan)...${NC}"
-        sudo apt update && sudo apt install -y build-essential cmake
-        setup_llama_cpp_vulkan
-
-        ensure_conda_env "cerveau_natacha"
-        "$HOME/miniconda3/envs/cerveau_natacha/bin/pip" install -r "$PROJECT_ROOT/modules/brain/requirements.txt"
-
-        deploy_service "brain" "cerveau_natacha"
-        deploy_service "brain" "natacha-brain"
-        deploy_backup_timers "yes"
-        echo -e "${GREEN}Cerveau prêt : llama.cpp (Vulkan) et modèle Mistral-Nemo installés.${NC}"
-        ;;
-
-    3)
-        echo -e "${GREEN}>>> Configuration BOUCHE...${NC}"
-        sudo apt update && sudo apt install -y gstreamer1.0-tools alsa-utils
-        ensure_conda_env "bouche_natacha"
-        "$HOME/miniconda3/envs/bouche_natacha/bin/pip" install -r "$PROJECT_ROOT/modules/mouth/requirements.txt"
-
-        deploy_service "mouth" "bouche_natacha"
-        deploy_backup_timers "no"
-        ;;
-
-    4)
-        echo -e "${GREEN}>>> Configuration HUB (MQTT / Kiwix / Dashboard)...${NC}"
-
-        sudo apt update && sudo apt install -y mosquitto-clients openssl python3-flask
-
-        if ! command -v docker &> /dev/null; then
-            echo "Installation de Docker..."
-            sudo apt update && sudo apt install -y docker.io
-            sudo systemctl enable --now docker
-        fi
-        sudo usermod -aG docker "$CURRENT_USER"
-
-        mkdir -p "$HOME/mqtt/config" "$HOME/mqtt/data" "$HOME/mqtt/data/certs" \
-                 "$HOME/kiwix" "$HOME/natacha-dashboard/modules" "$HOME/natacha_agent"
-
-        if [ ! -f "$HOME/mqtt/config/mosquitto.conf" ]; then
-            echo "Création du fichier mosquitto.conf..."
-            cat <<EOF > "$HOME/mqtt/config/mosquitto.conf"
-persistence true
-persistence_location /mosquitto/data/
-log_dest stdout
-listener 1883
-allow_anonymous true
-listener 9001
-protocol websockets
-max_packet_size 10485760
-EOF
-        fi
-
-        echo "Lancement du broker MQTT (Mosquitto)..."
-        sudo docker stop mosquitto &> /dev/null || true
-        sudo docker rm mosquitto &> /dev/null || true
-        sudo docker run -d \
-          --name mosquitto \
-          --restart unless-stopped \
-          -p 1883:1883 \
-          -p 9001:9001 \
-          -v "$HOME/mqtt/config/mosquitto.conf:/mosquitto/config/mosquitto.conf" \
-          -v "$HOME/mqtt/data:/mosquitto/data" \
-          eclipse-mosquitto
-
-        cp "$PROJECT_ROOT/modules/mqtt-kiwix/index.html" "$HOME/natacha-dashboard/"
-        cp "$PROJECT_ROOT/modules/mqtt-kiwix/paho-mqtt.js" "$HOME/natacha-dashboard/" 2>/dev/null || true
-        cp "$PROJECT_ROOT/modules/mqtt-kiwix/favicon.ico" "$HOME/natacha-dashboard/" 2>/dev/null || true
-        cp "$PROJECT_ROOT/modules/mqtt-kiwix/https_server.py" "$HOME/natacha-dashboard/" 2>/dev/null || true
-        cp "$PROJECT_ROOT/modules/mqtt-kiwix/module_loader.py" "$HOME/natacha-dashboard/" 2>/dev/null || true
-        rsync -a --exclude='__pycache__' "$PROJECT_ROOT/modules/mqtt-kiwix/bataille_navale/" \
-              "$HOME/natacha-dashboard/modules/bataille_navale/" 2>/dev/null || true
-        cp "$PROJECT_ROOT/modules/mqtt-kiwix/agent_services.py" "$HOME/natacha_agent/"
-        chmod +x "$HOME/natacha_agent/agent_services.py"
-
-        CERT_FILE="$HOME/mqtt/data/certs/natacha.crt"
-        KEY_FILE="$HOME/mqtt/data/certs/natacha.key"
-        if [ ! -f "$CERT_FILE" ] || [ ! -f "$KEY_FILE" ]; then
-            echo "Génération d'un certificat SSL auto-signé pour le Dashboard HTTPS..."
-            openssl req -x509 -newkey rsa:2048 -nodes \
-              -keyout "$KEY_FILE" \
-              -out "$CERT_FILE" \
-              -days 3650 -subj "/CN=natacha-dashboard"
-            chmod 600 "$KEY_FILE"
-        fi
-
-        if command -v ufw &> /dev/null && sudo ufw status | grep -q "Status: active"; then
-            echo "Ouverture des ports UFW (1883, 9001, 8080 et 8090)..."
-            sudo ufw allow 1883/tcp
-            sudo ufw allow 9001/tcp
-            sudo ufw allow 8080/tcp
-            sudo ufw allow 8090/tcp
-        fi
-
-        deploy_system_service "mqtt-kiwix" "kiwix"
-        deploy_system_service "mqtt-kiwix" "natacha-dashboard"
-        deploy_backup_timers "no"
-
-        echo -e "${GREEN}Hub configuré : Mosquitto (Docker), Kiwix et Dashboard HTTPS démarrés !${NC}"
-        ;;
-
-    *)
-        echo -e "${RED}Choix invalide.${NC}"
-        exit 1
-        ;;
-esac
-
-# --- 3. Finalisation ---
-sudo loginctl enable-linger "$CURRENT_USER"
-echo -e "${GREEN}Installation terminée ! Vérifiez vos fichiers .env et certificats locaux si nécessaire.${NC}"
+    
