@@ -480,8 +480,12 @@ html[data-contraste="fort"] #question-input {
                 } else {
                     for (const [srv, etat] of Object.entries(data.services)) {
                         let dotColor = etat === "active" ? "#00FF66" : (etat === "failed" ? "#FF3B30" : "#FF9800");
-                        const shortName = srv.replace(".service", "");
-                        servicesHtml += `<div class="service-row"><span><strong style="color:${dotColor};">●</strong> ${escapeHtml(shortName)} <span style="color:#666; font-size:11px;">(${escapeHtml(etat)})</span></span><div class="srv-actions"><button onclick="sendServiceCmd('${noeud}','${srv}','start')">▶</button><button onclick="sendServiceCmd('${noeud}','${srv}','restart')">🔄</button><button onclick="sendServiceCmd('${noeud}','${srv}','stop')">⏹</button></div></div>`;
+                        const isDocker = srv.startsWith("docker:");
+                        const shortName = isDocker ? srv.replace("docker:", "🐳 ") : srv.replace(".service", "");
+                        const stopBtn = (srv === "docker:mosquitto")
+                            ? ""
+                            : `<button onclick="sendServiceCmd('${noeud}','${srv}','stop')">⏹</button>`;
+                        servicesHtml += `<div class="service-row"><span><strong style="color:${dotColor};">●</strong> ${escapeHtml(shortName)} <span style="color:#666; font-size:11px;">(${escapeHtml(etat)})</span></span><div class="srv-actions"><button onclick="sendServiceCmd('${noeud}','${srv}','start')">▶</button><button onclick="sendServiceCmd('${noeud}','${srv}','restart')">🔄</button>${stopBtn}</div></div>`;
                     }
                 }
                 const ipWifi = data.ip_wifi ? escapeHtml(data.ip_wifi) : null;
