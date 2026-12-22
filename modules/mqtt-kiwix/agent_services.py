@@ -39,6 +39,58 @@ TOPIC_ACK = f"natacha/systeme/{NOEUD}/ack"
 context_saved_event = threading.Event()
 
 
+# --- BEGIN NATACHA DOCKER SERVICES ---
+DOCKER_CONTAINERS_PAR_NOEUD = {
+    "mqtt-kiwix": {
+        "docker:mqtt_kiwix_1": {"name": "mqtt_kiwix_1", "actions": {"start", "restart", "stop"}},
+        "docker:mosquitto": {"name": "mosquitto", "actions": {"restart"}},
+    }
+}
+DOCKER_AUTORISES = DOCKER_CONTAINERS_PAR_NOEUD.get(NOEUD, {})
+
+
+def etat_docker(container_name):
+    try:
+        res = subprocess.run(
+            ["docker", "inspect", "-f", "{{.State.Status}}", container_name],
+            capture_output=True, text=True, timeout=3
+        )
+        if res.returncode == 0:
+            state = res.stdout.strip()
+            return "active" if state == "running" else (state or "inactive")
+        return "unknown"
+    except Exception:
+        return "unknown"
+
+
+def executer_docker_cmd(client, srv, action):
+    cfg = DOCKER_AUTORISES.get(srv)
+    if not cfg:
+        ok, err = False, "Conteneur non autorisé"
+    elif action not in cfg["actions"]:
+        ok, err = False, f"Action '{action}' interdite sur {srv}"
+    else:
+        try:
+            res = subprocess.run(
+                ["docker", action, cfg["name"]],
+                capture_output=True, text=True, timeout=25
+            )
+            ok = (res.returncode == 0)
+            err = "" if ok else (res.stderr.strip() or f"code {res.returncode}")
+        except Exception as e:
+            ok, err = False, str(e)
+
+    client.publish(TOPIC_ACK, json.dumps({
+        "noeud": NOEUD,
+        "service": srv,
+        "action": action,
+        "ok": ok,
+        "erreur": err
+    }))
+    publier_etat(client)
+# --- END NATACHA DOCKER SERVICES ---
+
+
 def etat_service(service, is_user):
     cmd = ["systemctl", "--user", "is-active", service] if is_user else ["systemctl", "is-active", service]
     res = subprocess.run(cmd, capture_output=True, text=True)
@@ -105,6 +157,8 @@ def get_wifi_et_internet():
 
 def publier_etat(client):
     etats = {srv: etat_service(srv, is_usr) for srv, is_usr in SERVICES_AUTORISES.items()}
+    for srv, cfg in DOCKER_AUTORISES.items():
+        etats[srv] = etat_docker(cfg["name"])
     ip_wifi, wifi_dbm, wifi_pct, wifi_tx, internet_ok = get_wifi_et_internet()
     reboot_requis = os.path.exists("/var/run/reboot-required")
     payload = json.dumps({
@@ -247,6 +301,9 @@ def on_message(client, userdata, msg):
                 return
 
             service = data.get("service")
+            if isinstance(service, str) and service.startswith("docker:"):
+                threading.Thread(target=executer_docker_cmd, args=(client, service, action), daemon=True).start()
+                return
             if service not in SERVICES_AUTORISES or action not in {"start", "stop", "restart"}:
                 return
 
