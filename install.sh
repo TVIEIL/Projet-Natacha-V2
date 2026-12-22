@@ -18,7 +18,8 @@
 ##  Projet Natacha INSTALLATION AUTOMATIQUE DU NOEUD
 #######################################################
 
-set -e  # Arrête le script en cas d'erreur
+set -euo pipefail
+export GIT_TERMINAL_PROMPT=0
 
 # Couleurs
 GREEN='\033[0;32m'
@@ -26,22 +27,21 @@ RED='\033[0;31m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-# 1. On définit d'abord où on est
-CURRENT_DIR_NAME=$(basename "$PWD")
-
-# 2. Vérification de sécurité sur le nom du dossier
-if [[ "$CURRENT_DIR_NAME" != "Natacha-Project" ]]; then
-    echo -e "${YELLOW}Le dossier actuel ($CURRENT_DIR_NAME) ne s'appelle pas 'Natacha-Project'.${NC}"
-    echo -e "Renommage automatique..."
-    cd ..
-    mv -- "$CURRENT_DIR_NAME" "Natacha-Project"
-    cd "Natacha-Project"
-    echo -e "${GREEN}Dossier renommé avec succès.${NC}"
+# 1. Refuser un lancement direct en root (préserve les unités --user et linger)
+if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+    echo -e "${RED}Erreur : lancez install.sh avec votre utilisateur normal (pas via 'sudo ./install.sh').${NC}"
+    exit 1
 fi
 
-# 3. Définition de PROJECT_ROOT et de l'utilisateur courant
-PROJECT_ROOT=$(pwd)
-CURRENT_USER=$USER
+# 2. Définition de PROJECT_ROOT et vérification non destructive du dossier
+PROJECT_ROOT="$(pwd)"
+CURRENT_DIR_NAME="$(basename "$PROJECT_ROOT")"
+CURRENT_USER="${USER:-$(id -un)}"
+
+if [[ "$CURRENT_DIR_NAME" != "Natacha-Project" && "$CURRENT_DIR_NAME" != "Projet-Natacha-V2" ]]; then
+    echo -e "${YELLOW}Attention : le dossier courant ($CURRENT_DIR_NAME) n'est ni 'Natacha-Project' ni 'Projet-Natacha-V2'.${NC}"
+    echo -e "${YELLOW}Aucun renommage automatique effectué pour préserver Git.${NC}"
+fi
 
 echo -e "${GREEN}-------------------------------------------------------"
 echo "   Installation du Projet Natacha - Cluster IA"
@@ -52,7 +52,7 @@ echo "Vérification des droits d'administration..."
 if sudo -v &> /dev/null; then
     echo "Droits sudo validés."
 else
-    echo -e "${RED}Erreur : Vous devez avoir les droits sudo pour lancer l'installation.${NC}"
+    echo -e "${RED}Erreur : vous devez avoir les droits sudo pour lancer l'installation.${NC}"
     exit 1
 fi
 
@@ -62,19 +62,18 @@ echo "2) Le Cerveau"
 echo "3) La Bouche"
 echo "4) Le Hub (MQTT / Kiwix / Dashboard)"
 echo "5) Quitter"
-read -p "Votre choix [1-5] : " choice
+read -r -p "Votre choix [1-5] : " choice
 
-# Gestion de l'option Quitter
 if [[ "$choice" == "5" || -z "$choice" ]]; then
     echo "Annulation."
     exit 0
 fi
 
-# Ajout crucial de l'utilisateur au groupe audio pour les accès matériels
+# Ajout de l'utilisateur au groupe audio pour les accès matériels
 echo -e "${YELLOW}Ajout de l'utilisateur $CURRENT_USER au groupe 'audio'...${NC}"
 sudo usermod -aG audio "$CURRENT_USER"
 
-# Paquets système communs à tous les nœuds (réseau, montage NFS NAS, outils de sauvegarde)
+# Paquets système communs à tous les nœuds
 echo -e "${YELLOW}Installation des outils système communs (iw, iproute2, nfs-common, zstd, rsync, sqlite3)...${NC}"
 sudo apt update && sudo apt install -y iw iproute2 nfs-common zstd rsync sqlite3
 
@@ -91,33 +90,30 @@ if ! hostname -I | grep -qw "$NAS_IP"; then
         echo "$FSTAB_ENTRY" | sudo tee -a /etc/fstab > /dev/null
         echo -e "${GREEN}Entrée ajoutée dans /etc/fstab.${NC}"
     fi
-    sudo mount -a 2>/dev/null || echo -e "${YELLOW}NAS hors ligne ou injoignable pour le moment (montage ignoré sans erreur).${NC}"
+    if ! mountpoint -q "$NAS_MOUNT"; then
+        sudo mount "$NAS_MOUNT" 2>/dev/null || echo -e "${YELLOW}NAS hors ligne ou injoignable pour le moment (montage ignoré sans erreur).${NC}"
+    fi
 fi
 
 # --- Fonction pour installer un service systemd utilisateur ---
 deploy_service() {
-    local MODULE_PATH=$1    # ex: ear
-    local SERVICE_NAME=$2    # ex: oreille_natacha
+    local MODULE_PATH=$1
+    local SERVICE_NAME=$2
 
     echo -e "${GREEN}Installation du service utilisateur $SERVICE_NAME...${NC}"
-    mkdir -p ~/.config/systemd/user/
+    mkdir -p "$HOME/.config/systemd/user/"
     local TARGET_SERVICE="$HOME/.config/systemd/user/$SERVICE_NAME.service"
 
     cp "$PROJECT_ROOT/scripts_systemd/$MODULE_PATH/$SERVICE_NAME.service" "$TARGET_SERVICE"
 
-    # 1. Remplacement de 'vieil' par l'utilisateur actuel
     sed -i "s/vieil/$CURRENT_USER/g" "$TARGET_SERVICE"
-
-    # 2. Remplacement de %h par le chemin absolu du dossier personnel
     sed -i "s|%h|$HOME|g" "$TARGET_SERVICE"
 
-    # 3. Injection sécurisée des variables d'environnement PipeWire sous [Service]
     local RUN_DIR="/run/user/$(id -u)"
     sed -i "/^\[Service\]/a Environment=\"DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN_DIR/bus\"" "$TARGET_SERVICE"
     sed -i "/^\[Service\]/a Environment=\"PULSE_SERVER=unix:$RUN_DIR/pulse/native\"" "$TARGET_SERVICE"
     sed -i "/^\[Service\]/a Environment=\"XDG_RUNTIME_DIR=$RUN_DIR\"" "$TARGET_SERVICE"
 
-    # Activation
     systemctl --user daemon-reload
     systemctl --user enable "$SERVICE_NAME.service"
     echo -e "${GREEN}Service $SERVICE_NAME configuré et activé pour l'utilisateur $CURRENT_USER !${NC}"
@@ -125,11 +121,10 @@ deploy_service() {
 
 # --- Fonction pour installer les timers de sauvegarde NAS ---
 deploy_backup_timers() {
-    local INCLUDE_CHROMA=$1  # "yes" pour le Cerveau, "no" pour les autres nœuds
+    local INCLUDE_CHROMA=$1
     mkdir -p "$HOME/.config/systemd/user"
     chmod +x "$PROJECT_ROOT/scripts/"*.sh 2>/dev/null || true
 
-    # Sauvegarde code & configuration (tous les nœuds)
     cat <<EOF > "$HOME/.config/systemd/user/natacha-backup-config.service"
 [Unit]
 Description=Sauvegarde résiliente du code et des configs vers nas-natacha
@@ -157,8 +152,10 @@ EOF
     systemctl --user daemon-reload
     systemctl --user enable --now natacha-backup-config.timer
 
-    # Sauvegarde ChromaDB (Cerveau uniquement)
     if [[ "$INCLUDE_CHROMA" == "yes" ]]; then
+        if [[ ! -x "$PROJECT_ROOT/scripts/backup_chroma_nas.sh" ]]; then
+            echo -e "${YELLOW}Attention : $PROJECT_ROOT/scripts/backup_chroma_nas.sh introuvable ou non exécutable.${NC}"
+        fi
         cat <<EOF > "$HOME/.config/systemd/user/natacha-backup-chroma.service"
 [Unit]
 Description=Sauvegarde résiliente de ChromaDB vers nas-natacha
@@ -192,8 +189,8 @@ EOF
 
 # --- Fonction pour installer un service systemd système (/etc/systemd/system) ---
 deploy_system_service() {
-    local MODULE_PATH=$1    # ex: mqtt-kiwix
-    local SERVICE_NAME=$2    # ex: kiwix
+    local MODULE_PATH=$1
+    local SERVICE_NAME=$2
 
     echo -e "${GREEN}Installation du service système $SERVICE_NAME...${NC}"
     local TMP_SERVICE="/tmp/$SERVICE_NAME.service"
@@ -211,10 +208,10 @@ deploy_system_service() {
 # --- Fonction utilitaire pour créer un environnement Conda s'il n'existe pas ---
 ensure_conda_env() {
     local ENV_NAME=$1
-    if ! "$HOME/miniconda3/bin/conda" env list | grep -qE "^${ENV_NAME}\s"; then
+    if ! "$HOME/miniconda3/bin/conda" env list | grep -qE "^${ENV_NAME}[[:space:]]"; then
         "$HOME/miniconda3/bin/conda" create -n "$ENV_NAME" python=3.10 -y
     else
-        echo -e "${YELLOW}L'environnement Conda '$ENV_NAME' existe déjà, mise à jour des paquets...${NC}"
+        echo -e "${YELLOW}L'environnement Conda '$ENV_NAME' existe déjà ; installation/mise à jour des dépendances...${NC}"
     fi
 }
 
@@ -260,15 +257,14 @@ setup_llama_cpp_vulkan() {
 # --- 1. Miniconda ---
 if ! command -v conda &> /dev/null && [ ! -f "$HOME/miniconda3/bin/conda" ]; then
     echo "Installation de Miniconda..."
-    wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O miniconda.sh
-    bash miniconda.sh -b -p "$HOME/miniconda3"
-    rm -f miniconda.sh
+    wget -q https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O /tmp/miniconda.sh
+    bash /tmp/miniconda.sh -b -p "$HOME/miniconda3"
+    rm -f /tmp/miniconda.sh
     "$HOME/miniconda3/bin/conda" init bash
 fi
 
 export PATH="$HOME/miniconda3/bin:$PATH"
 
-# Acceptation automatique des ToS Conda
 echo "Vérification des conditions d'utilisation de Conda..."
 "$HOME/miniconda3/bin/conda" tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main || true
 "$HOME/miniconda3/bin/conda" tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r || true
@@ -276,7 +272,7 @@ echo "Vérification des conditions d'utilisation de Conda..."
 # --- 2. Installation par module ---
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 
-case $choice in
+case "$choice" in
     1)
         echo -e "${GREEN}>>> Configuration OREILLE...${NC}"
         sudo apt update && sudo apt install -y ffmpeg gstreamer1.0-tools portaudio19-dev
@@ -311,25 +307,22 @@ case $choice in
         deploy_service "mouth" "bouche_natacha"
         deploy_backup_timers "no"
         ;;
+
     4)
         echo -e "${GREEN}>>> Configuration HUB (MQTT / Kiwix / Dashboard)...${NC}"
 
-        # 0. Paquets système Hub (CLI MQTT, TLS, Flask)
         sudo apt update && sudo apt install -y mosquitto-clients openssl python3-flask
 
-        # 1. Vérification et installation de Docker pour Mosquitto
         if ! command -v docker &> /dev/null; then
             echo "Installation de Docker..."
             sudo apt update && sudo apt install -y docker.io
-            sudo usermod -aG docker "$CURRENT_USER"
             sudo systemctl enable --now docker
         fi
+        sudo usermod -aG docker "$CURRENT_USER"
 
-        # 2. Création des répertoires locaux (alignés sur https_server.py et le dashboard)
         mkdir -p "$HOME/mqtt/config" "$HOME/mqtt/data" "$HOME/mqtt/data/certs" \
                  "$HOME/kiwix" "$HOME/natacha-dashboard/modules" "$HOME/natacha_agent"
 
-        # 3. Génération automatique du fichier mosquitto.conf s'il n'existe pas
         if [ ! -f "$HOME/mqtt/config/mosquitto.conf" ]; then
             echo "Création du fichier mosquitto.conf..."
             cat <<EOF > "$HOME/mqtt/config/mosquitto.conf"
@@ -344,11 +337,10 @@ max_packet_size 10485760
 EOF
         fi
 
-        # 4. Lancement du conteneur Mosquitto
         echo "Lancement du broker MQTT (Mosquitto)..."
-        docker stop mosquitto &> /dev/null || true
-        docker rm mosquitto &> /dev/null || true
-        docker run -d \
+        sudo docker stop mosquitto &> /dev/null || true
+        sudo docker rm mosquitto &> /dev/null || true
+        sudo docker run -d \
           --name mosquitto \
           --restart unless-stopped \
           -p 1883:1883 \
@@ -357,7 +349,6 @@ EOF
           -v "$HOME/mqtt/data:/mosquitto/data" \
           eclipse-mosquitto
 
-        # 5. Copie des fichiers web, chargeur Flask et modules du Dashboard
         cp "$PROJECT_ROOT/modules/mqtt-kiwix/index.html" "$HOME/natacha-dashboard/"
         cp "$PROJECT_ROOT/modules/mqtt-kiwix/paho-mqtt.js" "$HOME/natacha-dashboard/" 2>/dev/null || true
         cp "$PROJECT_ROOT/modules/mqtt-kiwix/favicon.ico" "$HOME/natacha-dashboard/" 2>/dev/null || true
@@ -368,7 +359,6 @@ EOF
         cp "$PROJECT_ROOT/modules/mqtt-kiwix/agent_services.py" "$HOME/natacha_agent/"
         chmod +x "$HOME/natacha_agent/agent_services.py"
 
-        # Certificats attendus par https_server.py (~/mqtt/data/certs/)
         CERT_FILE="$HOME/mqtt/data/certs/natacha.crt"
         KEY_FILE="$HOME/mqtt/data/certs/natacha.key"
         if [ ! -f "$CERT_FILE" ] || [ ! -f "$KEY_FILE" ]; then
@@ -380,21 +370,20 @@ EOF
             chmod 600 "$KEY_FILE"
         fi
 
-        # 6. Ouverture des ports UFW (1883, 9001, 8080, 8090)
-        echo "Ouverture des ports UFW (1883, 9001, 8080 et 8090)..."
-        sudo ufw allow 1883/tcp
-        sudo ufw allow 9001/tcp
-        sudo ufw allow 8080/tcp
-        sudo ufw allow 8090/tcp
+        if command -v ufw &> /dev/null && sudo ufw status | grep -q "Status: active"; then
+            echo "Ouverture des ports UFW (1883, 9001, 8080 et 8090)..."
+            sudo ufw allow 1883/tcp
+            sudo ufw allow 9001/tcp
+            sudo ufw allow 8080/tcp
+            sudo ufw allow 8090/tcp
+        fi
 
-        # 7. Installation des services système natifs Kiwix et Dashboard
         deploy_system_service "mqtt-kiwix" "kiwix"
         deploy_system_service "mqtt-kiwix" "natacha-dashboard"
         deploy_backup_timers "no"
 
         echo -e "${GREEN}Hub configuré : Mosquitto (Docker), Kiwix et Dashboard HTTPS démarrés !${NC}"
         ;;
-
 
     *)
         echo -e "${RED}Choix invalide.${NC}"
@@ -403,6 +392,5 @@ EOF
 esac
 
 # --- 3. Finalisation ---
-sudo loginctl enable-linger "$USER"
-echo -e "${GREEN}Installation terminée ! Pensez à vérifier vos fichiers dans /secrets.${NC}"
-
+sudo loginctl enable-linger "$CURRENT_USER"
+echo -e "${GREEN}Installation terminée ! Vérifiez vos fichiers .env et certificats locaux si nécessaire.${NC}"
